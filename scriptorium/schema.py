@@ -66,4 +66,4 @@ INVERSE = {
     "employer": "employee", "employee": "employer",
 }
 
-BODY_TEMPLATE = "Free notes…\n\n## Changes by book\n"
+BODY_TEMPLATE = "## Changes by book\n"

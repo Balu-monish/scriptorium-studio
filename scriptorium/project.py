@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from pathlib import Path
 from typing import Any
 
@@ -37,9 +39,10 @@ class YamlFile:
 
 
 class Settings(YamlFile):
-    """Studio settings, kept in app\\ (gitignored)."""
+    """Studio settings, kept in app\\ (gitignored). SCRIPTORIUM_SETTINGS overrides the path."""
 
-    def __init__(self, path: Path = SETTINGS_FILE) -> None:
+    def __init__(self, path: Path | None = None) -> None:
+        path = path or Path(os.environ.get("SCRIPTORIUM_SETTINGS") or SETTINGS_FILE)
         super().__init__(path, path.parent)
 
     @property

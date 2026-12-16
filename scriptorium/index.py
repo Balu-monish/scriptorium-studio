@@ -146,6 +146,14 @@ class LoreIndex:
         b.save()
         self.rebuild()
 
+    def removeRelationship(self, aKey: str, bKey: str) -> None:
+        a, b = self.pages[aKey], self.pages[bKey]
+        _removeRel(a, b.name)
+        _removeRel(b, a.name)
+        a.save()
+        b.save()
+        self.rebuild()
+
     def rename(self, key: str, newName: str) -> str:
         """Rename a page and every reference to it. Returns the new key."""
         page = self.pages[key]
@@ -208,3 +216,11 @@ def _addRel(page: LorePage, toName: str, kind: str) -> None:
     entry.fa.set_flow_style()
     rels.append(entry)
     page.touch()
+
+
+def _removeRel(page: LorePage, toName: str) -> None:
+    rels = page.get("relationships") or []
+    for i in reversed(range(len(rels))):
+        if isinstance(rels[i], dict) and str(rels[i].get("to")) == toName:
+            del rels[i]
+            page.touch()

@@ -91,12 +91,14 @@ class LorePage:
             return self._raw
         return joinFrontMatter(self._prefix, dumpYaml(self.data, self._null), self._body)
 
-    def save(self, path: Path | None = None) -> None:
-        """Write if changed. Refuses if the file changed on disk since loading."""
+    def save(self, path: Path | None = None, force: bool = False) -> None:
+        """Write if changed. Refuses if the file changed on disk since loading,
+        unless force is set.
+        """
         target = path or self.path
         if not self._dirty and target == self.path:
             return
-        if self.path.exists():
+        if self.path.exists() and not force:
             current, _ = readText(self.path)
             if current != self._raw:
                 raise StudioError(f"{self.path}: changed on disk since it was loaded; not saving")

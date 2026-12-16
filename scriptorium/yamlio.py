@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import time
 
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,10 @@ BOM = "\ufeff"
 
 class StudioError(Exception):
     pass
+
+
+class WriteError(StudioError):
+    """The file could not be written (locked, full disk); safe to retry."""
 
 
 _NULL_WORD = re.compile(r":[ \t]+(null|~)[ \t]*(#.*)?$", re.MULTILINE)
@@ -70,8 +75,19 @@ def writeText(path: Path, text: str, nl: str, root: Path) -> None:
         raise StudioError(f"Refusing to write outside {root}: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(text.replace("\n", nl).encode("utf-8"))
-    os.replace(tmp, path)
+    try:
+        tmp.write_bytes(text.replace("\n", nl).encode("utf-8"))
+        for attempt in range(20):  # Windows: scanners briefly lock files
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
+    except OSError as e:
+        tmp.unlink(missing_ok=True)
+        raise WriteError(f"Could not write {path}: {e}") from e
 
 
 def splitFrontMatter(text: str, where: str) -> tuple[str, str, str]:
