@@ -1,6 +1,6 @@
 [package]
 name = "scriptorium_harper"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 
 [lib]
@@ -8,5 +8,5 @@ name = "scriptorium_harper"
 crate-type = ["cdylib"]
 
 [dependencies]
-harper-core = "=3.2.0"
+harper-core = { version = "=3.2.0", features = ["concurrent"] }
 pyo3 = { version = "0.27", features = ["extension-module", "abi3-py312", "generate-import-lib"] }

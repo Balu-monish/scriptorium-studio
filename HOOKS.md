@@ -28,6 +28,8 @@ Used: **2 / 5**.
 | `scriptorium/controller.py` | `SHARED.indexAvailable`, `SHARED.spellLanguageChanged` signals | Follow projects opened from novelWriter's own menu; re-add lore words |
 | `scriptorium/controller.py` | `docEditor._qDocument.syntaxHighlighter.rehighlight()`, `docEditor.spellCheckDocument()`, `docEditor.docTextChanged` | Refresh highlights and spelling when lore names change |
 | `scriptorium/controller.py` | `SHARED._spelling`, `SpellEnchant._enchant.remove_from_session`, `._userDict`, `._cache` | Forget a closed project's names (Enchant keeps session words across reloads) |
+| `scriptorium/controller.py` | `docEditor.toggleSpellCheck`, `spellCheckStateChanged`, `SHARED.updateSpellCheckLanguage`, `project.data.setSpellLang` | Project language and spell check for books (W5.2) |
+| `scriptorium/controller.py` | `docEditor.viewport()` context-menu events (filtered before novelWriter's menu) | Harper right-click menu; anything else falls through to novelWriter |
 | `scriptorium/books.py` | `ProjectBuilder.buildProject`, `nwProject.nwx` `<item>` order, `content/*.md` | Create books; document order for "first appeared" |
 
 The W4 tests (`tests/scriptorium/test_w4.py`) exercise all of these in the real window.

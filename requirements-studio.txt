@@ -7,4 +7,4 @@ ruamel.yaml==0.19.1
 pytest==9.2.0
 pytest-qt==4.5.0
 pytest-timeout==2.4.0
-vendor/wheels/scriptorium_harper-0.1.0-cp312-abi3-win_amd64.whl
+vendor/wheels/scriptorium_harper-0.2.0-cp312-abi3-win_amd64.whl

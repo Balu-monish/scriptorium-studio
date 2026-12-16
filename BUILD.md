@@ -31,7 +31,8 @@ rustup self uninstall -y
 rmdir /s /q target
 ```
 
-Harper is off in the editor by default in W1 (`scriptorium.hooks.enableHarper("en-GB")` turns on the synchronous demo). W5 moves it off the typing path.
+Harper runs in a background thread (`scriptorium/grammar.py`); the binding releases the GIL while it checks
+(harper-core built with its `concurrent` feature). Per-project ignores and words live in `<project>\grammar.yaml`.
 
 ## Run
 

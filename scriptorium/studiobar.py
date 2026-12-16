@@ -6,8 +6,9 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit,
-    QPushButton, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QPushButton, QToolBar, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
 )
 
 from scriptorium.books import isBookProject
@@ -124,6 +125,55 @@ class ArrangeBooksDialog(QDialog):
         self.accept()
 
 
+class CheckDialog(QDialog):
+    """Every grammar and spelling issue in the current scene (W5.3)."""
+
+    def __init__(self, controller: StudioController, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Check scene")
+        self.setModal(False)
+        self.resize(560, 420)
+        self.controller = controller
+        self.issues = []
+        lay = QVBoxLayout(self)
+        self.summary = QLabel()
+        lay.addWidget(self.summary)
+        self.list = QListWidget()
+        self.list.itemClicked.connect(self._go)
+        lay.addWidget(self.list, 1)
+        row = QHBoxLayout()
+        again = QPushButton("Check again")
+        again.clicked.connect(self.run)
+        close = QPushButton("Close")
+        close.clicked.connect(self.close)
+        row.addStretch(1)
+        row.addWidget(again)
+        row.addWidget(close)
+        lay.addLayout(row)
+
+    def run(self) -> None:
+        panel = getattr(self.controller.main, "lorePanel", None)
+        if panel is None or not self.controller.editor.docHandle:
+            self.summary.setText("Open a scene first.")
+            return
+        first, last = panel.sceneRange()
+        self.issues = self.controller.checkBlocks(first, last)
+        self.list.clear()
+        for i, issue in enumerate(self.issues):
+            hint = f" → {issue.suggestions[0]}" if issue.suggestions and issue.suggestions[0] else ""
+            it = QListWidgetItem(
+                f"Line {issue.block + 1}: “{issue.text}” — {issue.message}{hint}  [{issue.kind}]"
+            )
+            it.setData(ID_ROLE, i)
+            self.list.addItem(it)
+        n = len(self.issues)
+        self.summary.setText(f"{n} issue{'s' if n != 1 else ''} in lines {first + 1}–{last + 1}")
+
+    def _go(self, item: QListWidgetItem) -> None:
+        issue = self.issues[item.data(ID_ROLE)]
+        self.controller.select(issue.block, issue.start, issue.end)
+
+
 class StudioBar(QToolBar):
 
     def __init__(self, controller: StudioController, parent: QWidget | None = None) -> None:
@@ -148,6 +198,12 @@ class StudioBar(QToolBar):
         self.arrange = QPushButton("Books…")
         self.arrange.clicked.connect(self.openArrange)
         self.addWidget(self.arrange)
+        self.addSeparator()
+        self.checkButton = QPushButton("Check scene")
+        self.checkButton.setToolTip("List every grammar and spelling issue in the scene at the cursor")
+        self.checkButton.clicked.connect(self.openCheck)
+        self.addWidget(self.checkButton)
+        self.checkDialog: CheckDialog | None = None
         self.session.projectChanged.connect(self.refresh)
         controller.bookChanged.connect(self.refreshBooks)
         self.refresh()
@@ -198,6 +254,13 @@ class StudioBar(QToolBar):
         dlg = NewBookDialog(project, self.controller.bookId, self)
         if dlg.exec():
             self.refreshBooks()
+
+    def openCheck(self) -> None:
+        if self.checkDialog is None:
+            self.checkDialog = CheckDialog(self.controller, self)
+        self.checkDialog.show()
+        self.checkDialog.raise_()
+        self.checkDialog.run()
 
     def openArrange(self) -> None:
         if self.session.project and ArrangeBooksDialog(self.session.project, self).exec():
