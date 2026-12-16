@@ -10,6 +10,29 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements-studio.txt
 ```
 
+`requirements-studio.txt` installs the prebuilt Harper binding from `vendor\wheels\` (no Rust needed).
+
+## Rebuild the Harper binding (only when bumping harper-core)
+
+Source: `scriptorium\harper\` (PyO3, `harper-core = 3.2.0` pinned). Rust is not kept installed; reinstall it only for this.
+
+```
+:: Git Bash: install Rust (GNU toolchain, no Visual Studio needed)
+curl -sSfLO https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe
+rustup-init.exe -y --no-modify-path --default-host x86_64-pc-windows-gnu --profile minimal
+export PATH="$HOME/.cargo/bin:$PATH"
+
+.venv\Scripts\python -m pip install maturin
+cd scriptorium\harper
+..\..\.venv\Scripts\maturin build --release --target x86_64-pc-windows-gnu -o ..\..\vendor\wheels
+
+:: then remove Rust and the build output
+rustup self uninstall -y
+rmdir /s /q target
+```
+
+Harper is off in the editor by default in W1 (`scriptorium.hooks.enableHarper("en-GB")` turns on the synchronous demo). W5 moves it off the typing path.
+
 ## Run
 
 ```

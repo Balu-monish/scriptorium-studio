@@ -68,6 +68,45 @@ def testW1_HighlightAndPanel(qtbot, nwGUI: GuiMain, projPath: Path, mockRnd: Moc
     assert "Line 3" in panel._label.text()
 
 
+def _underline(editor, block: int, pos: int):
+    for r in editor.document().findBlockByNumber(block).layout().formats():
+        if r.start <= pos < r.start + r.length:
+            return r.format.underlineStyle()
+    return None
+
+
+def testHarper_Binding():
+    from scriptorium_harper import Checker
+
+    c = Checker("en-GB")
+    assert [h[:2] for h in c.check("The color was red.")] == [(4, 9)]
+    assert "colour" in c.check("The color was red.")[0][4]
+    assert c.check("Their going to the market.")[0][:2] == (0, 5)
+    assert c.check("She ate a apple.")[0][:2] == (8, 9)
+    assert c.check("The colour was red.") == []
+
+
+@pytest.mark.gui
+def testW1_HarperUnderline(qtbot, nwGUI: GuiMain, projPath: Path, mockRnd: MockRnd):
+    """QW1.3: Harper underlines one sentence in the editor."""
+    import scriptorium.hooks as hooks
+
+    hooks.enableHarper("en-GB")
+    try:
+        buildTestProject(NWProject(), projPath)
+        nwGUI.openProject(projPath)
+        assert nwGUI.docPanes.openDocument(C.hSceneDoc)
+        editor = nwGUI.docEditor
+        editor.setPlainText("### Scene\n\nTheir going to buy the color red.\n")
+        qtbot.wait(50)
+        wave = QTextCharFormat.UnderlineStyle.WaveUnderline
+        assert _underline(editor, 2, 0) == wave    # Their
+        assert _underline(editor, 2, 24) == wave   # color
+        assert _underline(editor, 2, 7) != wave    # going
+    finally:
+        hooks.enableHarper(None)
+
+
 def _bigText(names: list[str], words: int) -> str:
     rnd = random.Random(1)
     vocab = "the a of and to in was she he they it that with for on at by from ash road fire river".split()
