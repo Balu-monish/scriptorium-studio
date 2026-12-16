@@ -28,6 +28,8 @@ import re
 from time import time
 from typing import TYPE_CHECKING, cast
 
+import scriptorium.hooks  # SCRIPTORIUM HOOK 1
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QBrush, QColor, QSyntaxHighlighter, QTextCharFormat, QTextDocument
 
@@ -519,6 +521,8 @@ class GuiDocHighlighter(QSyntaxHighlighter):
                             cFmt = self.format(x)
                             cFmt.merge(hFmt)
                             self.setFormat(x, 1, cFmt)
+
+            scriptorium.hooks.highlightBlock(self, text, offset, utf16Map)  # SCRIPTORIUM HOOK 1
 
         data = self.currentBlockUserData()
         if not isinstance(data, TextBlockData):

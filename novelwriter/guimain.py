@@ -243,6 +243,9 @@ class GuiMain(QMainWindow):
 
         self.docViewer.requestProjectItemSelected.connect(self.projView.setSelectedHandle)
 
+        import scriptorium.hooks  # SCRIPTORIUM HOOK 2
+        scriptorium.hooks.attachMain(self)  # SCRIPTORIUM HOOK 2
+
         # OS Theme Support
         # ================
 
