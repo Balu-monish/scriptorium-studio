@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,8 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from scriptorium.yamlio import StudioError, dumpYaml, loadYaml, nullWordOf, readText, writeText
 
 BOOK_TYPES = ("main", "spin-off", "prequel", "short")
+BOOK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 SETTINGS_FILE = Path(__file__).resolve().parent.parent / "studio-settings.yaml"
 
 
@@ -98,23 +101,53 @@ class Project:
                     return d
         return None
 
+    def newBookFolder(self, bookId: str, title: str) -> Path:
+        """The folder addBook makes, after checking the id and title can name it."""
+        if not BOOK_ID.fullmatch(bookId or ""):
+            raise StudioError("A book id needs letters or digits (and - or _), e.g. B1")
+        title = title.strip()
+        if not title:
+            raise StudioError("A title is needed")
+        name = f"{bookId} - {title}"
+        if BAD_NAME.search(name) or name.endswith((".", " ")):
+            raise StudioError('A title cannot contain < > : " / \\ | ? * or end with a dot')
+        return self.path / "Books" / name
+
     def addBook(self, bookId: str, title: str, type_: str = "main", parent: str | None = None) -> CommentedMap:
+        folder = self.newBookFolder(bookId, title)
         if self.book(bookId):
             raise StudioError(f"Book id {bookId} already exists")
         if parent is not None and not self.book(parent):
             raise StudioError(f"Parent book {parent} does not exist")
         if type_ not in BOOK_TYPES:
             raise StudioError(f"Book type must be one of {BOOK_TYPES}")
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise StudioError(f"Could not make {folder}: {e}") from e
         b = CommentedMap()
         b["id"] = bookId
-        b["title"] = title
+        b["title"] = title.strip()
         b["type"] = type_
         b["parent"] = parent
         b["order"] = len(self.children(parent)) + 1
         self._books.data["books"].append(b)
-        (self.path / "Books" / f"{bookId} - {title}").mkdir(parents=True, exist_ok=True)
-        self._books.save()
+        try:
+            self._books.save()
+        except StudioError:
+            self._books.data["books"].remove(b)
+            raise
         return b
+
+    def removeBook(self, bookId: str) -> None:
+        """Take a childless book out of books.yaml (its folder is left alone)."""
+        b = self.book(bookId)
+        if b is None:
+            raise StudioError(f"No book {bookId}")
+        if self.children(bookId):
+            raise StudioError(f"{bookId} has child books")
+        self._books.data["books"].remove(b)
+        self._books.save()
 
     def setParent(self, bookId: str, parent: str | None) -> None:
         b = self.book(bookId)

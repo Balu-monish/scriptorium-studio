@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import shutil
+
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
@@ -73,7 +76,6 @@ class NewBookDialog(QDialog):
         self.scenes.setValue(1)
         form.addRow("Chapters", self.chapters)
         form.addRow("Scenes per chapter", self.scenes)
-        self.buildError = ""
         self.error = QLabel()
         self.error.setStyleSheet("color: red;")
         form.addRow(self.error)
@@ -99,26 +101,46 @@ class NewBookDialog(QDialog):
         )
 
     def _ok(self) -> None:
+        """Add the book and build it; on any failure leave books.yaml and Books\\ as they were."""
         spec = self.spec()
         bookId = self.bookId.text().strip()
         try:
             outline(spec)
+            folder = self.project.newBookFolder(bookId, spec.title)
+            existed = folder.exists()
+            if existed and any(folder.iterdir()):
+                raise StudioError(f"{folder} is not empty")
             self.project.addBook(bookId, spec.title, spec.type, self.parentBox.currentData())
-        except StudioError as e:
+        except (StudioError, OSError) as e:
             self.error.setText(str(e))
             return
         same = [str(b["id"]) for _, b in self.project.tree() if (b.get("type") or "main") == spec.type]
         spec.number = same.index(bookId) + 1
-        folder = self.project.bookFolder(bookId)
         try:
-            if folder is None:
-                raise StudioError(f"No folder for {bookId}")
             buildSkeleton(folder, spec)
-            if spec.author:
-                _setLastAuthor(spec.author)
         except StudioError as e:
-            self.buildError = f"{bookId} was added, but its skeleton could not be made: {e}"
+            self.error.setText(f"The book could not be made, nothing was kept: {e}")
+            try:
+                self.project.removeBook(bookId)
+            except StudioError as e2:
+                self.error.setText(f"The book could not be made ({e}), and {bookId} stays listed: {e2}")
+            _undoFolder(folder, keep=existed)
+            return
+        if spec.author:
+            _setLastAuthor(spec.author)
         self.accept()
+
+
+def _undoFolder(folder: Path, keep: bool) -> None:
+    """Remove what a failed build wrote into a folder that was empty or missing before."""
+    with contextlib.suppress(OSError):
+        for item in folder.iterdir():
+            if item.is_dir():
+                shutil.rmtree(item, ignore_errors=True)
+            else:
+                item.unlink(missing_ok=True)
+        if not keep:
+            folder.rmdir()
 
 
 def _lastAuthor() -> str:
@@ -316,8 +338,6 @@ class StudioBar(QToolBar):
             return
         dlg = NewBookDialog(project, self.controller.bookId, self)
         if dlg.exec():
-            if dlg.buildError:
-                self.controller.message.emit(dlg.buildError)
             self.refreshBooks()
 
     def addChapter(self) -> str | None:
@@ -325,7 +345,11 @@ class StudioBar(QToolBar):
 
         if not (self.controller.bookId and SHARED.hasProject):
             return None
-        handle = addChapter(SHARED.project, 1)
+        try:
+            handle = addChapter(SHARED.project, 1)
+        except StudioError as e:
+            self.controller.message.emit(f"Chapter not added: {e}")
+            return None
         if handle:
             self.controller.main.projView.setSelectedHandle(handle, doScroll=True)
         else:

@@ -122,31 +122,49 @@ def buildSkeleton(folder: Path, spec: BookSpec) -> Path:
 
     def add(doc: Doc, parent: str) -> None:
         handle = project.newFile(doc.label, parent)
-        if handle is None:
-            raise StudioError(f"Could not add {doc.label}")
-        project.storage.getDocument(handle).writeDocument(doc.text)
+        if handle is None or not project.storage.getDocument(handle).writeDocument(doc.text):
+            raise StudioError(f"Could not write {doc.label} in {folder}")
         for child in doc.children:
             add(child, handle)
 
-    for doc in docs:
-        add(doc, root)
-    project.newRoot(nwItemClass.ARCHIVE)
-    _ = project.tree.trash
-    project.index.rebuild()
-    project.saveProject()
+    try:
+        for doc in docs:
+            add(doc, root)
+        project.newRoot(nwItemClass.ARCHIVE)
+        _ = project.tree.trash
+        project.index.rebuild()
+        if not project.saveProject():
+            raise StudioError(f"Could not save the novelWriter project in {folder}")
+    except StudioError:
+        project.storage.closeSession()
+        raise
     project.closeProject()
     return folder
 
 
+CHAPTER_LABEL = re.compile(r"Chapter (\d+)")
+CHAPTER_HEADING = re.compile(r"^##!? Chapter (\d+)\s*$", re.MULTILINE)
+
+
 def isNumberedChapter(text: str) -> bool:
-    return text.lstrip().startswith("## ")
+    return re.search(r"^## ", text, re.MULTILINE) is not None
+
+
+def chapterNumbers(label: str, text: str) -> list[int]:
+    """Chapter numbers a document uses, in its tree label or its heading."""
+    nums = [int(m.group(1)) for m in CHAPTER_HEADING.finditer(text)]
+    if m := CHAPTER_LABEL.fullmatch(label.strip()):
+        nums.append(int(m.group(1)))
+    return nums
 
 
 def addChapter(project: NWProject, scenes: int = 1) -> str | None:
     """Add the next numbered chapter (with scenes) to an open novelWriter project.
 
-    It goes after the last numbered chapter in the first novel root, or at the end
-    of that root if there is none. Returns the chapter handle.
+    Its number is one more than any chapter number already used (as a count, a label
+    or a heading). It goes after the last chapter in the first novel root, or at the
+    end of that root if there is none. Returns the chapter handle; raises StudioError
+    (and removes what it added) if a document cannot be written.
     """
     from novelwriter.enum import nwItemClass
 
@@ -156,24 +174,37 @@ def addChapter(project: NWProject, scenes: int = 1) -> str | None:
         return None
     last = -1
     count = 0
+    used: list[int] = []
     for i, child in enumerate(node.children):
-        if child.item.isFileType() and isNumberedChapter(project.storage.getDocumentText(child.item.itemHandle)):
+        if not child.item.isFileType():
+            continue
+        text = project.storage.getDocumentText(child.item.itemHandle)
+        nums = chapterNumbers(child.item.itemName, text)
+        numbered = isNumberedChapter(text)
+        if numbered or nums:
             last = i
-            count += 1
-    doc = chapterDoc(count + 1, max(0, min(scenes, MAX_SCENES)))
+            count += numbered
+            used += nums
+    doc = chapterDoc(max([count, *used]) + 1, max(0, min(scenes, MAX_SCENES)))
     added: list[str] = []
 
-    def add(d: Doc, parent: str, pos: int) -> str | None:
+    def add(d: Doc, parent: str, pos: int) -> str:
         handle = project.newFile(d.label, parent, pos)
         if handle is None:
-            return None
-        project.storage.getDocument(handle).writeDocument(d.text)
-        project.index.reIndexHandle(handle)
+            raise StudioError(f"Could not add {d.label}")
         added.append(handle)
+        if not project.storage.getDocument(handle).writeDocument(d.text):
+            raise StudioError(f"Could not write {d.label}")
+        project.index.reIndexHandle(handle)
         for c in d.children:
             add(c, handle, -1)
         return handle
 
-    handle = add(doc, root, last + 1 if last >= 0 else -1)
+    try:
+        handle = add(doc, root, last + 1 if last >= 0 else -1)
+    except StudioError:
+        for h in reversed(added):
+            project.removeItem(h)
+        raise
     project.tree.refreshItems(added)
     return handle

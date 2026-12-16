@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from novelwriter import SHARED
+from novelwriter.core.document import ProjectDocument
 from novelwriter.core.project import NWProject
 from novelwriter.guimain import GuiMain
 
@@ -138,7 +139,6 @@ def testW5c_DialogAndAddChapter(qtbot, nwGUI: GuiMain, studio: Path):  # noqa: F
     assert dlg.bookId.text() == "B3"
     dlg._ok()
     assert dlg.result() == 1
-    assert dlg.buildError == ""
     folder = Project(studio).bookFolder("B3")
     titles = documentTitles(folder)
     assert [titles[h] for h in documentOrder(folder)] == [
@@ -173,3 +173,113 @@ def testW5c_DialogErrors(qtbot, nwGUI: GuiMain, studio: Path):  # noqa: F811
     assert dlg.result() == 0
     assert "title" in dlg.error.text()
     assert Project(studio).book("B3") is None
+
+
+# QA 2026-12-16-8be9075..fcaf6fe
+
+
+def _dialog(nwGUI: GuiMain, proj: Path, title: str = "Cinders", bookId: str | None = None) -> NewBookDialog:
+    bar = nwGUI.studioBar
+    bar.selectProject(proj)
+    dlg = NewBookDialog(bar.session.project, None, bar)
+    dlg.title.setText(title)
+    if bookId is not None:
+        dlg.bookId.setText(bookId)
+    return dlg
+
+
+def _unchanged(proj: Path, books: str) -> None:
+    assert (proj / "books.yaml").read_text(encoding="utf-8") == books
+    assert sorted(p.name for p in (proj / "Books").iterdir()) == ["B1 - Ember", "B2 - Ash", "S1 - Kael's Road"]
+    assert [b["id"] for b in Project(proj).books] == ["B1", "S1", "B2"]
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("broken", ["write", "save"])
+def testW5c_QA_BuildFailureRollsBack(qtbot, monkeypatch, nwGUI: GuiMain, studio: Path, broken: str):  # noqa: F811
+    """High: a failed write or save is shown, and nothing is kept."""
+    books = (studio / "books.yaml").read_text(encoding="utf-8")
+    if broken == "write":
+        monkeypatch.setattr(ProjectDocument, "writeDocument", lambda *a, **k: False)
+    else:
+        monkeypatch.setattr(NWProject, "saveProject", lambda *a, **k: False)
+    dlg = _dialog(nwGUI, studio)
+    dlg._ok()
+    assert dlg.result() == 0
+    assert "could not be made" in dlg.error.text()
+    _unchanged(studio, books)
+    monkeypatch.undo()
+    dlg._ok()
+    assert dlg.result() == 1
+    assert Project(studio).book("B3") is not None
+
+
+@pytest.mark.gui
+def testW5c_QA_AddChapterWriteFailure(qtbot, monkeypatch, nwGUI: GuiMain, studio: Path):  # noqa: F811
+    """High: Add chapter reports a failed write and leaves the tree as it was."""
+    dlg = _dialog(nwGUI, studio)
+    dlg._ok()
+    _openBook(nwGUI, studio, "B3")
+    bar = nwGUI.studioBar
+    root = next(h for h, _ in SHARED.project.tree.iterRoots(None))
+    before = [c.item.itemName for c in SHARED.project.tree.nodes[root].children]
+    count = len(SHARED.project.tree)
+    messages = []
+    nwGUI.studio.message.connect(messages.append)
+    monkeypatch.setattr(ProjectDocument, "writeDocument", lambda *a, **k: False)
+    assert bar.addChapter() is None
+    assert messages and messages[-1].startswith("Chapter not added")
+    assert [c.item.itemName for c in SHARED.project.tree.nodes[root].children] == before
+    assert len(SHARED.project.tree) == count
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(("bookId", "title"), [("", "Ember"), ("  ", "Ember"), ("B/3", "Ember"), ("B3", "Part: One"),
+                                              ("B3", "Ends with a dot."), ("B3", 'A "quoted" title')])
+def testW5c_QA_BadIdOrTitleRejected(qtbot, nwGUI: GuiMain, studio: Path, bookId: str, title: str):  # noqa: F811
+    """High and Medium: blank or unsafe ids and titles are refused before anything is written."""
+    books = (studio / "books.yaml").read_text(encoding="utf-8")
+    dlg = _dialog(nwGUI, studio, title, bookId)
+    dlg._ok()
+    assert dlg.result() == 0
+    assert dlg.error.text()
+    _unchanged(studio, books)
+    assert [b["id"] for b in nwGUI.studioBar.session.project.books] == ["B1", "S1", "B2"]
+
+
+def testW5c_QA_AddBookChecks(tmp_path: Path):
+    p = tmp_path / "S"
+    p.mkdir()
+    (p / "project.yaml").write_text("title: S\n", encoding="utf-8")
+    (p / "books.yaml").write_text("books:\n", encoding="utf-8")
+    project = Project(p)
+    for bookId, title in (("", "T"), ("B1", "  "), ("B1", "a<b"), ("B1", "a?"), ("-x", "T")):
+        with pytest.raises(StudioError):
+            project.addBook(bookId, title)
+    assert project.books == []
+    assert not (p / "Books").exists()
+    project.addBook("B1", "  Ember ")
+    project.removeBook("B1")
+    assert Project(p).books == []
+    assert (p / "Books" / "B1 - Ember").is_dir()
+
+
+@pytest.mark.gui
+def testW5c_QA_ChapterNumbersDoNotCollide(qtbot, nwGUI: GuiMain, studio: Path):  # noqa: F811
+    """Medium: a chapter turned unnumbered still holds its number."""
+    dlg = _dialog(nwGUI, studio)
+    dlg.chapters.setValue(2)
+    dlg.backMatter.setChecked(True)
+    dlg._ok()
+    _openBook(nwGUI, studio, "B3")
+    tree = SHARED.project.tree
+    root = next(h for h, _ in tree.iterRoots(None))
+    first = next(c.item.itemHandle for c in tree.nodes[root].children if c.item.itemName == "Chapter 1")
+    doc = SHARED.project.storage.getDocument(first)
+    assert doc.writeDocument("##! Interlude\n\n")
+    SHARED.project.index.reIndexHandle(first)
+    handle = nwGUI.studioBar.addChapter()
+    assert tree[handle].itemName == "Chapter 3"
+    assert [c.item.itemName for c in tree.nodes[root].children] == [
+        "Title Page", "Chapter 1", "Chapter 2", "Chapter 3", "Acknowledgements", "About the Author",
+    ]
