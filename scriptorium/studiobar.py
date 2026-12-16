@@ -6,14 +6,15 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QPushButton, QToolBar, QTreeWidget, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QToolBar,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from scriptorium.books import isBookProject
 from scriptorium.controller import StudioController
 from scriptorium.project import BOOK_TYPES, Project
+from scriptorium.skeleton import MAX_CHAPTERS, MAX_SCENES, BookSpec, addChapter, buildSkeleton, outline
 from scriptorium.yamlio import StudioError
 
 ID_ROLE = Qt.ItemDataRole.UserRole
@@ -49,10 +50,30 @@ class NewBookDialog(QDialog):
         self.type.currentTextChanged.connect(
             lambda t: self.parentBox.setCurrentIndex(0) if t == "main" else None
         )
+        self.subtitle = QLineEdit()
+        self.author = QLineEdit(str(project.meta.data.get("author") or _lastAuthor()))
         form.addRow("Type", self.type)
         form.addRow("Parent", self.parentBox)
         form.addRow("Id", self.bookId)
         form.addRow("Title", self.title)
+        form.addRow("Subtitle", self.subtitle)
+        form.addRow("Author", self.author)
+        toggles = QGridLayout()
+        self.dedication = QCheckBox("Dedication")
+        self.epigraph = QCheckBox("Epigraph")
+        self.prologue = QCheckBox("Prologue")
+        self.backMatter = QCheckBox("Back matter")
+        for i, box in enumerate((self.dedication, self.epigraph, self.prologue, self.backMatter)):
+            toggles.addWidget(box, i // 2, i % 2)
+        form.addRow("Include", toggles)
+        self.chapters = QSpinBox()
+        self.chapters.setRange(1, MAX_CHAPTERS)
+        self.scenes = QSpinBox()
+        self.scenes.setRange(0, MAX_SCENES)
+        self.scenes.setValue(1)
+        form.addRow("Chapters", self.chapters)
+        form.addRow("Scenes per chapter", self.scenes)
+        self.buildError = ""
         self.error = QLabel()
         self.error.setStyleSheet("color: red;")
         form.addRow(self.error)
@@ -61,18 +82,55 @@ class NewBookDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
+    def spec(self) -> BookSpec:
+        return BookSpec(
+            title=self.title.text().strip(),
+            type=self.type.currentText(),
+            series=self.project.title,
+            subtitle=self.subtitle.text().strip(),
+            author=self.author.text().strip(),
+            dedication=self.dedication.isChecked(),
+            epigraph=self.epigraph.isChecked(),
+            prologue=self.prologue.isChecked(),
+            backMatter=self.backMatter.isChecked(),
+            chapters=self.chapters.value(),
+            scenes=self.scenes.value(),
+            language=self.project.language,
+        )
+
     def _ok(self) -> None:
+        spec = self.spec()
+        bookId = self.bookId.text().strip()
         try:
-            title = self.title.text().strip()
-            if not title:
-                raise StudioError("A title is needed")
-            self.project.addBook(
-                self.bookId.text().strip(), title, self.type.currentText(), self.parentBox.currentData()
-            )
+            outline(spec)
+            self.project.addBook(bookId, spec.title, spec.type, self.parentBox.currentData())
         except StudioError as e:
             self.error.setText(str(e))
             return
+        same = [str(b["id"]) for _, b in self.project.tree() if (b.get("type") or "main") == spec.type]
+        spec.number = same.index(bookId) + 1
+        folder = self.project.bookFolder(bookId)
+        try:
+            if folder is None:
+                raise StudioError(f"No folder for {bookId}")
+            buildSkeleton(folder, spec)
+            if spec.author:
+                _setLastAuthor(spec.author)
+        except StudioError as e:
+            self.buildError = f"{bookId} was added, but its skeleton could not be made: {e}"
         self.accept()
+
+
+def _lastAuthor() -> str:
+    from novelwriter import CONFIG
+
+    return CONFIG.lastAuthor
+
+
+def _setLastAuthor(author: str) -> None:
+    from novelwriter import CONFIG
+
+    CONFIG.setLastAuthor(author)
 
 
 class ArrangeBooksDialog(QDialog):
@@ -198,6 +256,10 @@ class StudioBar(QToolBar):
         self.arrange = QPushButton("Books…")
         self.arrange.clicked.connect(self.openArrange)
         self.addWidget(self.arrange)
+        self.addChapterButton = QPushButton("Add chapter")
+        self.addChapterButton.setToolTip("Add the next numbered chapter, with one scene, to the open book")
+        self.addChapterButton.clicked.connect(self.addChapter)
+        self.addWidget(self.addChapterButton)
         self.addSeparator()
         self.checkButton = QPushButton("Check scene")
         self.checkButton.setToolTip("List every grammar and spelling issue in the scene at the cursor")
@@ -224,6 +286,7 @@ class StudioBar(QToolBar):
         self.newBook.setEnabled(has)
         self.arrange.setEnabled(has)
         self.bookBox.setEnabled(has)
+        self.addChapterButton.setEnabled(bool(has and self.controller.bookId))
         if project is None:
             return
         self.bookBox.addItem("(choose a book)", None)
@@ -253,7 +316,21 @@ class StudioBar(QToolBar):
             return
         dlg = NewBookDialog(project, self.controller.bookId, self)
         if dlg.exec():
+            if dlg.buildError:
+                self.controller.message.emit(dlg.buildError)
             self.refreshBooks()
+
+    def addChapter(self) -> str | None:
+        from novelwriter import SHARED
+
+        if not (self.controller.bookId and SHARED.hasProject):
+            return None
+        handle = addChapter(SHARED.project, 1)
+        if handle:
+            self.controller.main.projView.setSelectedHandle(handle, doScroll=True)
+        else:
+            self.controller.message.emit("The book has no novel folder to add a chapter to")
+        return handle
 
     def openCheck(self) -> None:
         if self.checkDialog is None:
