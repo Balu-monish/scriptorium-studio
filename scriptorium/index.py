@@ -45,6 +45,9 @@ class LoreIndex:
 
     def __init__(self, project: Project) -> None:
         self.project = project
+        self.byName: dict[str, str] = {}
+        self.appearances: dict[str, dict[str, list[str]]] = {}
+        self._scanned: dict[str, str] | None = None
         self.rebuild()
 
     @property
@@ -98,7 +101,8 @@ class LoreIndex:
                     back.append(Relation(key, inverseKind(r.kind), False))
 
         self.matcher = NameMatcher(self.byName)
-        self._scanAppearances()
+        if self._scanned != self.byName:
+            self.rescanAppearances()
 
     def broken(self) -> list[Link]:
         return [lk for lk in self.links if lk.target is None]
@@ -113,15 +117,22 @@ class LoreIndex:
     def names(self) -> list[str]:
         return list(self.byName)
 
-    def _scanAppearances(self) -> None:
-        """appearances[key][bookId] = sorted novelWriter document handles."""
+    def rescanAppearances(self) -> None:
+        """appearances[key][bookId] = document handles in manuscript order.
+
+        Runs on rebuild only when names changed; call it after manuscript saves.
+        """
+        from scriptorium.books import documentOrder
+
         found: dict[str, dict[str, set[str]]] = {}
+        orders: dict[str, dict[str, int]] = {}
         for book in self.project.books:
             folder = self.project.bookFolder(str(book["id"]))
             content = folder / "content" if folder else None
             if not content or not content.is_dir():
                 continue
-            for doc in content.glob("*.nwd"):
+            orders[str(book["id"])] = {h: i for i, h in enumerate(documentOrder(folder))} if folder else {}
+            for doc in [*content.glob("*.md"), *content.glob("*.nwd")]:  # .md since novelWriter 2.x
                 try:
                     text = doc.read_text(encoding="utf-8")
                 except (OSError, UnicodeDecodeError):
@@ -132,7 +143,11 @@ class LoreIndex:
                     for _, _, name in self.matcher.find(line):
                         key = self.byName[name]
                         found.setdefault(key, {}).setdefault(str(book["id"]), set()).add(doc.stem)
-        self.appearances = {k: {b: sorted(h) for b, h in v.items()} for k, v in found.items()}
+        self.appearances = {
+            k: {b: sorted(h, key=lambda x: (orders.get(b, {}).get(x, 1 << 30), x)) for b, h in v.items()}
+            for k, v in found.items()
+        }
+        self._scanned = dict(self.byName)
 
     # Edits (each saves the files it touches, then rebuilds)
 

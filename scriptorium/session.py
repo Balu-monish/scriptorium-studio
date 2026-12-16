@@ -36,6 +36,7 @@ class LoreSession(QObject):
         self._flushers: list[Callable[[], None]] = []
 
     def projects(self) -> list[Path]:
+        self.settings = Settings(self.settings.path)  # pick up changes made elsewhere
         root = self.settings.projectsRoot
         return discoverProjects(root) if root else []
 

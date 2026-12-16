@@ -62,17 +62,21 @@ def highlightBlock(hl: QSyntaxHighlighter, text: str, offset: int, utf16Map: lis
 
 def attachMain(main: GuiMain) -> None:
     """HOOK 2: add Studio widgets to the main window (called by GuiMain)."""
-    from pathlib import Path
+    from PyQt6.QtCore import Qt
 
-    from novelwriter import SHARED
-
+    from scriptorium.controller import StudioController
+    from scriptorium.session import LoreSession
     from scriptorium.sidepanel import LorePanel
+    from scriptorium.studiobar import StudioBar
 
-    panel = LorePanel(main, main.docEditor)
+    session = LoreSession(parent=main)
+    controller = StudioController(main, session)
+    panel = LorePanel(main, main.docEditor, session)
+    bar = StudioBar(controller, main)
+    main.addToolBar(Qt.ToolBarArea.TopToolBarArea, bar)
+    controller.pinRequested.connect(panel.pin)
+    controller.message.connect(panel.statusLine.setText)
+    panel.jumpRequested.connect(controller.jumpTo)
+    main.studio = controller
+    main.studioBar = bar
     main.lorePanel = panel
-
-    def projectOpened() -> None:
-        path = SHARED.project.storage.storagePath
-        panel.followNovelProject(Path(path) if path else None)
-
-    SHARED.indexAvailable.connect(projectOpened)

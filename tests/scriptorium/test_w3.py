@@ -27,7 +27,7 @@ def panel(qtbot, proj: Path, studioSettings: Path):  # noqa: F811
     main.setCentralWidget(editor)
     qtbot.addWidget(main)
     p = LorePanel(main, editor)
-    p.refreshProjects(proj.resolve())
+    p.session.open(proj.resolve())
     main.show()
     assert p.session.project is not None
     yield p
@@ -209,14 +209,6 @@ def testW3_PlaceAndFactionForms(qtbot, panel: LorePanel, proj: Path):
     page = _page(proj, "Lore/factions/Order of the Grey Lamp.md")
     assert list(page.get("allies")) == ["Ash Guild"]
     assert "allies: [Ash Guild]" in page.path.read_text(encoding="utf-8")
-
-
-def testW3_FollowNovelProject(qtbot, panel: LorePanel, proj: Path):
-    panel.refreshProjects()
-    panel.projectBox.setCurrentIndex(0)
-    assert panel.session.project is None
-    panel.followNovelProject(proj / "Books" / "B1 - Ember")
-    assert panel.session.project is not None and panel.session.project.path == proj.resolve()
 
 
 def testW3_BodySplitJoin():

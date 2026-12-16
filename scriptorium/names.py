@@ -6,7 +6,9 @@ from collections.abc import Iterable
 
 import ahocorasick
 
-# W1 only: replaced by the project lore index in W2/W4.
+POSSESSIVE = ("'s", "\u2019s")
+
+# Used until a Studio project is open; then the project's lore names.
 DEMO_NAMES = ["Mira", "Kael", "the Ashwoman", "Emberfall", "Order of the Grey Lamp"]
 
 
@@ -17,9 +19,15 @@ class NameMatcher:
 
     def setNames(self, names: Iterable[str]) -> None:
         self._auto = ahocorasick.Automaton()
+        names = [n for n in names if n]
         for name in names:
-            if name:
-                self._auto.add_word(name, name)
+            self._auto.add_word(name, (len(name), name))
+        known = set(names)
+        for name in names:
+            # "the Ashwoman" also matches "The Ashwoman" at a sentence start
+            upper = name[0].upper() + name[1:]
+            if upper != name and upper not in known:
+                self._auto.add_word(upper, (len(upper), name))
         self._empty = len(self._auto) == 0
         if not self._empty:
             self._auto.make_automaton()
@@ -30,13 +38,18 @@ class NameMatcher:
             return []
         out = []
         n = len(text)
-        for end, name in self._auto.iter_long(text):
-            start = end - len(name) + 1
+        for end, (length, name) in self._auto.iter_long(text):
+            start = end - length + 1
+            stop = end + 1
             if start > 0 and text[start - 1].isalnum():
                 continue
-            if end + 1 < n and text[end + 1].isalnum():
+            if text[stop:stop + 2] in POSSESSIVE and not (stop + 2 < n and text[stop + 2].isalnum()):
+                stop += 2  # Mira's, Mira’s
+            elif text[stop:stop + 1] in ("'", "\u2019") and name.endswith("s"):
+                stop += 1  # Silas'
+            elif stop < n and text[stop].isalnum():
                 continue
-            out.append((start, end + 1, name))
+            out.append((start, stop, name))
         return out
 
     def at(self, text: str, pos: int) -> str | None:
@@ -47,4 +60,4 @@ class NameMatcher:
         return None
 
 
-MATCHER = NameMatcher(DEMO_NAMES)
+MATCHER = NameMatcher()

@@ -131,6 +131,34 @@ class Project:
         b["parent"] = parent
         self._books.save()
 
+    def arrange(self, layout: list[tuple[str, str | None]]) -> None:
+        """Set parent and order for every book from a depth-first list of (id, parent)."""
+        ids = {b["id"] for b in self.books}
+        if {i for i, _ in layout} != ids:
+            raise StudioError("The arrangement must list every book once")
+        counts: dict[str | None, int] = {}
+        for bookId, parent in layout:
+            b = self.book(bookId)
+            assert b is not None
+            counts[parent] = counts.get(parent, 0) + 1
+            if b.get("parent") != parent:
+                b["parent"] = parent
+            if b.get("order") != counts[parent]:
+                b["order"] = counts[parent]
+        self._checkBooks()
+        self._books.save()
+
+    def tree(self) -> list[tuple[int, CommentedMap]]:
+        """(depth, book) in display order."""
+        out: list[tuple[int, CommentedMap]] = []
+
+        def walk(parent: str | None, depth: int) -> None:
+            for b in self.children(parent):
+                out.append((depth, b))
+                walk(b["id"], depth + 1)
+        walk(None, 0)
+        return out
+
     def save(self) -> None:
         self.meta.save()
         self._books.save()

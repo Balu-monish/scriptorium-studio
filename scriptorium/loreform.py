@@ -16,7 +16,8 @@ from PyQt6.QtWidgets import (
 from ruamel.yaml.comments import CommentedSeq
 
 from scriptorium.lore import LorePage
-from scriptorium.schema import TYPES
+from scriptorium.books import documentTitles
+from scriptorium.schema import CARD_FIELDS, TYPES
 from scriptorium.session import LoreSession, joinBody, splitBody
 from scriptorium.yamlio import StudioError, WriteError
 
@@ -67,10 +68,13 @@ class LoreForm(QScrollArea):
     opened = pyqtSignal()
     closed = pyqtSignal()
     status = pyqtSignal(str)
+    moreRequested = pyqtSignal(str)
+    jumpRequested = pyqtSignal(str, str, str)  # book id, document handle, name
 
-    def __init__(self, session: LoreSession, parent: QWidget | None = None) -> None:
+    def __init__(self, session: LoreSession, parent: QWidget | None = None, compact: bool = False) -> None:
         super().__init__(parent)
         self.session = session
+        self.compact = compact
         self.key: str | None = None
         self.page: LorePage | None = None
         self.setWidgetResizable(True)
@@ -151,6 +155,11 @@ class LoreForm(QScrollArea):
         back = QPushButton("‹ Lore")
         back.clicked.connect(self.closePage)
         top.addWidget(back)
+        if self.compact:
+            more = QPushButton("More…")
+            more.clicked.connect(lambda: self.key and self.moreRequested.emit(self.key))
+            top.addWidget(more)
+            self.fields["more"] = more
         top.addStretch(1)
         top.addWidget(QLabel(lt.name.capitalize()))
         box.addLayout(top)
@@ -176,16 +185,20 @@ class LoreForm(QScrollArea):
         name.editingFinished.connect(lambda: self._rename(name))
         form.addRow("Name", name)
         self.fields["name"] = name
-        aliases = QLineEdit(", ".join(page.aliases))
-        aliases.setPlaceholderText("Other names, comma separated")
-        aliases.textEdited.connect(lambda t: self._setAliases(t))
-        form.addRow("Aliases", aliases)
-        self.fields["aliases"] = aliases
+        if not self.compact:
+            aliases = QLineEdit(", ".join(page.aliases))
+            aliases.setPlaceholderText("Other names, comma separated")
+            aliases.textEdited.connect(lambda t: self._setAliases(t))
+            form.addRow("Aliases", aliases)
+            self.fields["aliases"] = aliases
+        elif page.aliases:
+            form.addRow(QLabel("Also: " + ", ".join(page.aliases)))
         head.addLayout(form, 1)
         box.addLayout(head)
 
         form = formLayout()
-        for field in lt.fields:
+        shown = CARD_FIELDS.get(lt.name, ()) if self.compact else lt.fields
+        for field in shown:
             if field in SKIP:
                 continue
             form.addRow(label(field), self._fieldWidget(field, lt.links.get(field), field in lt.lists))
@@ -193,6 +206,11 @@ class LoreForm(QScrollArea):
 
         if lt.name == "character" or "relationships" in page.data:
             box.addWidget(self._relationsBox())
+        box.addWidget(self._appearancesBox())
+        if self.compact:
+            box.addStretch(1)
+            self.setWidget(root)
+            return
 
         extra = [f for f in page.data if f not in lt.fields]
         if extra:
@@ -240,7 +258,7 @@ class LoreForm(QScrollArea):
         elif field in LONG_FIELDS:
             w = QPlainTextEdit("" if value is None else str(value))
             w.setTabChangesFocus(True)
-            w.setFixedHeight(60)
+            w.setFixedHeight(44 if self.compact else 60)
             w.textChanged.connect(lambda: self._set(field, w.toPlainText()))
         else:
             w = QLineEdit("" if value is None else str(value))
@@ -322,10 +340,14 @@ class LoreForm(QScrollArea):
             other = ix.pages[r.other]
             txt = f"{other.name} — {r.kind}" + ("" if r.stated else " (from their page)")
             row.addWidget(QLabel(txt), 1)
+            lay.addLayout(row)
+            if self.compact:
+                continue
             rm = QPushButton("Remove")
             rm.clicked.connect(lambda _=False, o=r.other: self._removeRel(o))
             row.addWidget(rm)
-            lay.addLayout(row)
+        if self.compact:
+            return grp
         add = QHBoxLayout()
         who = QComboBox()
         who.addItems(sorted(self._namesOf("character") - {self.page.name}))
@@ -371,6 +393,54 @@ class LoreForm(QScrollArea):
             self.page = self.session.index.pages[self.key]
             self._build()
 
+    # Appearances
+
+    def _appearancesBox(self) -> QGroupBox:
+        assert self.page is not None and self.key is not None and self.session.index is not None
+        project = self.session.project
+        assert project is not None
+        grp = QGroupBox("Appearances")
+        lay = QVBoxLayout(grp)
+        found = self.session.index.appearances.get(self.key, {})
+        if not found:
+            lay.addWidget(QLabel("Not in any book yet"))
+        for depth, b in project.tree():
+            bookId = str(b["id"])
+            handles = found.get(bookId)
+            if not handles:
+                continue
+            folder = project.bookFolder(bookId)
+            titles = documentTitles(folder) if folder else {}
+            row = QHBoxLayout()
+            n = len(handles)
+            row.addWidget(QLabel(f"{bookId} – {b['title']}: {n} document{'s' if n != 1 else ''}"), 1)
+            first = QPushButton(f"First: {titles.get(handles[0]) or handles[0]}")
+            first.setToolTip("Open where it first appears")
+            first.clicked.connect(
+                lambda _=False, bk=bookId, h=handles[0]: self.jumpRequested.emit(bk, h, self._jumpName(bk, h))
+            )
+            row.addWidget(first)
+            self.fields[f"appear.{bookId}"] = first
+            lay.addLayout(row)
+        return grp
+
+    def _jumpName(self, bookId: str, handle: str) -> str:
+        """The name or alias of this page used in that document."""
+        assert self.page is not None and self.session.index is not None
+        folder = self.session.project.bookFolder(bookId) if self.session.project else None
+        names = [self.page.name, *self.page.aliases]
+        text = ""
+        for ext in (".md", ".nwd"):
+            try:
+                text = (folder / "content" / f"{handle}{ext}").read_text(encoding="utf-8") if folder else ""
+                break
+            except OSError:
+                continue
+        for _, _, n in self.session.index.matcher.find(text):
+            if n in names:
+                return n
+        return self.page.name
+
     # Portrait
 
     def _portraitBox(self) -> QWidget:
@@ -378,16 +448,21 @@ class LoreForm(QScrollArea):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
+        size = PORTRAIT_SIZE // 2 if self.compact else PORTRAIT_SIZE
         pic = QLabel()
-        pic.setFixedSize(PORTRAIT_SIZE, PORTRAIT_SIZE)
+        pic.setFixedSize(size, size)
         pic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         pic.setStyleSheet("border: 1px solid palette(mid);")
-        pix = portraitPixmap(self.session.assetPath(self.page.get("portrait")), PORTRAIT_SIZE)
+        pix = portraitPixmap(self.session.assetPath(self.page.get("portrait")), size)
         if pix.isNull():
             pic.setText("No portrait")
         else:
             pic.setPixmap(pix)
         self.fields["portrait"] = pic
+        if self.compact:
+            lay.addWidget(pic)
+            lay.addStretch(1)
+            return w
         choose = QPushButton("Choose…")
         choose.clicked.connect(self._choosePortrait)
         krita = QPushButton("Open in Krita")

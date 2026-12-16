@@ -24,9 +24,10 @@ def testNames_Matcher():
     m = NameMatcher(["Mira", "Kael", "the Ashwoman", "Mi"])
     assert m.find("Mira met Kael.") == [(0, 4, "Mira"), (9, 13, "Kael")]
     assert m.find("Miranda and Kaels") == []
-    assert m.find("Mira's hand") == [(0, 4, "Mira")]
+    assert m.find("Mira's hand") == [(0, 6, "Mira")]
     assert m.find("Ask the Ashwoman") == [(4, 16, "the Ashwoman")]
     assert m.find("Mi said") == [(0, 2, "Mi")]
+    assert m.find("The Ashwoman's hands") == [(0, 14, "the Ashwoman")]
     assert m.at("x Mira y", 3) == "Mira"
     assert m.at("x Mira y", 0) is None
     assert NameMatcher().find("Mira") == []
@@ -47,6 +48,7 @@ def testW1_HighlightAndPanel(qtbot, nwGUI: GuiMain, projPath: Path, mockRnd: Moc
     nwGUI.openProject(projPath)
     assert nwGUI.docPanes.openDocument(C.hSceneDoc)
     editor = nwGUI.docEditor
+    MATCHER.setNames(DEMO_NAMES)
     editor.setPlainText("### Scene\n\nMira found Kael by the gate. Miranda did not.\n")
     qtbot.wait(50)
 
@@ -158,4 +160,4 @@ def testW1_SpeedTest(qtbot, nwGUI: GuiMain, projPath: Path, mockRnd: MockRnd):
         assert p95 < 50
         assert max(times) < 50
     finally:
-        MATCHER.setNames(DEMO_NAMES)
+        MATCHER.setNames([])

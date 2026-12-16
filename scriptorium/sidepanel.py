@@ -1,14 +1,14 @@
-"""Lore dock: project picker, lore list, form editor, cursor readout."""
+"""Lore dock: card (follows the cursor or pinned), lore list, full form, scene cast."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent, QObject, Qt
+from PyQt6.QtCore import QEvent, QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QIcon
 from PyQt6.QtWidgets import (
-    QApplication, QComboBox, QDockWidget, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMainWindow, QMenu, QPushButton, QStackedWidget, QTextEdit,
+    QApplication, QCheckBox, QComboBox, QDockWidget, QHBoxLayout, QLabel, QLineEdit,
+    QListWidget, QListWidgetItem, QMainWindow, QMenu, QPushButton, QStackedWidget, QTextEdit,
     QVBoxLayout, QWidget,
 )
 
@@ -18,14 +18,16 @@ from scriptorium.schema import TYPES
 from scriptorium.session import LoreSession
 
 KEY_ROLE = Qt.ItemDataRole.UserRole
+CURSOR_DELAY_MS = 150
 
 
 class LoreList(QWidget):
 
-    def __init__(self, session: LoreSession, form: LoreForm, parent: QWidget | None = None) -> None:
+    pageChosen = pyqtSignal(str)
+
+    def __init__(self, session: LoreSession, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.session = session
-        self.form = form
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
@@ -84,7 +86,7 @@ class LoreList(QWidget):
 
     def _open(self, item: QListWidgetItem) -> None:
         if key := item.data(KEY_ROLE):
-            self.form.openPage(key)
+            self.pageChosen.emit(key)
 
     def _new(self) -> None:
         want = self.typeBox.currentData()
@@ -96,54 +98,83 @@ class LoreList(QWidget):
             menu.addAction(f"New {t.name}", lambda n=t.name: self.newPage(n))
         menu.exec(self.newButton.mapToGlobal(self.newButton.rect().bottomLeft()))
 
-    def newPage(self, type_: str) -> None:
+    def newPage(self, type_: str) -> str:
         key = self.session.newPage(type_)
-        self.form.openPage(key)
-        name = self.form.fields["name"]
-        assert isinstance(name, QLineEdit)
-        name.setFocus()
-        name.selectAll()
+        self.pageChosen.emit(key)
+        return key
 
 
 class LorePanel(QDockWidget):
+
+    jumpRequested = pyqtSignal(str, str, str)
 
     def __init__(self, main: QMainWindow, editor: QTextEdit, session: LoreSession | None = None) -> None:
         super().__init__("Lore", main)
         self.setObjectName("ScriptoriumLorePanel")
         self._editor = editor
         self.session = session or LoreSession(parent=self)
+        self.pinned: str | None = None
+        self._lastScene: tuple[int, int] | None = None
 
         body = QWidget(self)
         lay = QVBoxLayout(body)
         lay.setContentsMargins(6, 6, 6, 6)
-        self.projectBox = QComboBox()
-        self.projectBox.currentIndexChanged.connect(self._projectPicked)
-        lay.addWidget(self.projectBox)
+        head = QHBoxLayout()
+        self.follow = QCheckBox("Follow cursor")
+        self.follow.setChecked(True)
+        self.follow.setToolTip("Show the card for the name under the cursor. Ctrl+click a name to pin it.")
+        head.addWidget(self.follow)
+        head.addStretch(1)
+        self.pinLabel = QLabel()
+        head.addWidget(self.pinLabel)
+        self.unpin = QPushButton("Unpin")
+        self.unpin.clicked.connect(lambda: self.pin(None))
+        head.addWidget(self.unpin)
+        lay.addLayout(head)
         self._label = QLabel()
         self._label.setWordWrap(True)
         lay.addWidget(self._label)
+
         self.form = LoreForm(self.session)
-        self.list = LoreList(self.session, self.form)
+        self.card = LoreForm(self.session, compact=True)
+        self.list = LoreList(self.session)
         self.stack = QStackedWidget()
         self.stack.addWidget(self.list)
+        self.stack.addWidget(self.card)
         self.stack.addWidget(self.form)
         lay.addWidget(self.stack, 1)
+
+        lay.addWidget(QLabel("Scene cast"))
+        self.cast = QListWidget()
+        self.cast.setMaximumHeight(110)
+        self.cast.itemClicked.connect(lambda it: self.pin(it.data(KEY_ROLE)))
+        lay.addWidget(self.cast)
         self.statusLine = QLabel()
         self.statusLine.setWordWrap(True)
         lay.addWidget(self.statusLine)
         self.setWidget(body)
 
-        self.form.closed.connect(lambda: self.stack.setCurrentWidget(self.list))
-        self.form.status.connect(self.statusLine.setText)
-        self.session.projectChanged.connect(lambda: self.stack.setCurrentWidget(self.list))
-        self.form.opened.connect(lambda: self.stack.setCurrentWidget(self.form))
+        self.list.pageChosen.connect(self.openFull)
+        self.form.closed.connect(self._formClosed)
+        self.card.closed.connect(lambda: (self.pin(None), self.stack.setCurrentWidget(self.list)))
+        self.card.moreRequested.connect(self.openFull)
+        for f in (self.form, self.card):
+            f.status.connect(self.statusLine.setText)
+            f.jumpRequested.connect(self.jumpRequested)
+        self.session.projectChanged.connect(self._projectChanged)
+        self.session.indexChanged.connect(self._indexChanged)
+
+        self._cursorTimer = QTimer(self)
+        self._cursorTimer.setSingleShot(True)
+        self._cursorTimer.setInterval(CURSOR_DELAY_MS)
+        self._cursorTimer.timeout.connect(self._cursorSettled)
 
         main.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self)
         main.installEventFilter(self)
         if app := QApplication.instance():
             app.aboutToQuit.connect(self.session.flush)
         editor.cursorPositionChanged.connect(self.onCursorMoved)
-        self.refreshProjects()
+        self._updatePin()
         self.onCursorMoved()
 
     def eventFilter(self, obj: QObject | None, event: QEvent | None) -> bool:
@@ -151,28 +182,54 @@ class LorePanel(QDockWidget):
             self.session.flush()
         return False
 
-    def refreshProjects(self, select: Path | None = None) -> None:
-        current = select or (self.session.project.path if self.session.project else None)
-        self.projectBox.blockSignals(True)
-        self.projectBox.clear()
-        self.projectBox.addItem("(no project)", None)
-        for p in self.session.projects():
-            self.projectBox.addItem(p.name, str(p))
-        idx = self.projectBox.findData(str(current)) if current else 0
-        self.projectBox.setCurrentIndex(max(idx, 0))
-        self.projectBox.blockSignals(False)
-        self._projectPicked()
+    # Card, pin and full form
 
-    def _projectPicked(self) -> None:
-        data = self.projectBox.currentData()
-        path = Path(data) if data else None
-        if (self.session.project.path if self.session.project else None) != path:
-            self.session.open(path)
+    def openFull(self, key: str) -> None:
+        self.form.openPage(key)
+        self.stack.setCurrentWidget(self.form)
 
-    def followNovelProject(self, path: Path | None) -> None:
-        """Select the Studio project that contains an opened novelWriter project."""
-        if found := self.session.projectFor(path):
-            self.refreshProjects(found.resolve())
+    def showCard(self, key: str) -> None:
+        if self.card.key != key:
+            self.card.openPage(key)
+        self.stack.setCurrentWidget(self.card)
+
+    def pin(self, key: str | None) -> None:
+        self.pinned = key
+        if key:
+            self.showCard(key)
+        self._updatePin()
+
+    def _updatePin(self) -> None:
+        page = self.session.index.pages.get(self.pinned) if self.pinned and self.session.index else None
+        self.pinLabel.setText(f"📌 {page.name}" if page else "")
+        self.unpin.setVisible(page is not None)
+
+    def _formClosed(self) -> None:
+        if self.card.key:
+            self.card.openPage(self.card.key)
+            self.stack.setCurrentWidget(self.card)
+        else:
+            self.stack.setCurrentWidget(self.list)
+
+    def _projectChanged(self) -> None:
+        self.pinned = None
+        self.card.key = self.card.page = None
+        self.form.key = self.form.page = None
+        self.stack.setCurrentWidget(self.list)
+        self._lastScene = None
+        self._updatePin()
+        self.onCursorMoved()
+
+    def _indexChanged(self) -> None:
+        if self.pinned and self.session.index and self.pinned not in self.session.index.pages:
+            self.pinned = None
+        if self.card.key and self.stack.currentWidget() is self.card:
+            self.card.openPage(self.card.key)
+        self._updatePin()
+        self._lastScene = None
+        self._cursorSettled()
+
+    # Cursor: readout, follow mode, scene cast
 
     def onCursorMoved(self) -> None:
         cursor = self._editor.textCursor()
@@ -180,7 +237,68 @@ class LorePanel(QDockWidget):
         name = MATCHER.at(block.text(), cursor.positionInBlock())
         line = f"Line {block.blockNumber() + 1}, col {cursor.positionInBlock() + 1}"
         self._label.setText(f"{line} · {name or '—'}")
+        self._cursorTimer.start()
 
     def currentName(self) -> str | None:
         cursor = self._editor.textCursor()
         return MATCHER.at(cursor.block().text(), cursor.positionInBlock())
+
+    def _cursorSettled(self) -> None:
+        index = self.session.index
+        if index is None:
+            self.cast.clear()
+            return
+        name = self.currentName()
+        key = index.byName.get(name) if name else None
+        if (
+            key and self.follow.isChecked() and not self.pinned
+            and self.stack.currentWidget() is not self.form
+        ):
+            self.showCard(key)
+        self._updateCast()
+
+    def sceneRange(self) -> tuple[int, int]:
+        """Block numbers of the scene around the cursor (heading to next heading)."""
+        doc = self._editor.document()
+        block = self._editor.textCursor().block()
+        start = block
+        while start.isValid() and not start.text().startswith("#"):
+            prev = start.previous()
+            if not prev.isValid():
+                break
+            start = prev
+        end = block.next()
+        while end.isValid() and not end.text().startswith("#"):
+            end = end.next()
+        last = end.blockNumber() - 1 if end.isValid() else (doc.blockCount() - 1 if doc else 0)
+        return start.blockNumber(), last
+
+    def sceneCast(self) -> list[str]:
+        index = self.session.index
+        doc = self._editor.document()
+        if index is None or doc is None:
+            return []
+        first, last = self.sceneRange()
+        keys: list[str] = []
+        block = doc.findBlockByNumber(first)
+        while block.isValid() and block.blockNumber() <= last:
+            text = block.text()
+            if not text.startswith(("@", "%")):
+                for _, _, name in MATCHER.find(text):
+                    key = index.byName.get(name)
+                    if key and key not in keys:
+                        keys.append(key)
+            block = block.next()
+        return keys
+
+    def _updateCast(self) -> None:
+        keys = self.sceneCast()
+        current = [self.cast.item(i).data(KEY_ROLE) for i in range(self.cast.count())]
+        if keys == current or self.session.index is None:
+            return
+        self.cast.clear()
+        for key in keys:
+            page = self.session.index.pages[key]
+            it = QListWidgetItem(f"{page.name}  ·  {page.type}")
+            it.setData(KEY_ROLE, key)
+            self.cast.addItem(it)

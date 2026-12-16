@@ -66,4 +66,13 @@ INVERSE = {
     "employer": "employee", "employee": "employer",
 }
 
+# Fields on the short card in the side panel (W4.4).
+CARD_FIELDS = {
+    "character": ("role", "want", "flaw", "voice"),
+    "place": ("region", "controlled-by", "climate", "dangers"),
+    "faction": ("goal", "leader", "public-face"),
+    "system": ("kind", "rules", "costs-limits"),
+    "event": ("when", "where", "who", "what"),
+}
+
 BODY_TEMPLATE = "## Changes by book\n"
