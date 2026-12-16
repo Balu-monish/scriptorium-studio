@@ -1,0 +1,210 @@
+"""Lore index for one project: names, links, relationships, appearances."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from ruamel.yaml.comments import CommentedMap, CommentedSeq
+
+from scriptorium.lore import LorePage, fileNameFor
+from scriptorium.names import NameMatcher
+from scriptorium.project import Project
+from scriptorium.schema import INVERSE, TYPES
+from scriptorium.yamlio import StudioError
+
+
+@dataclass(frozen=True)
+class Link:
+    source: str      # page key
+    field: str
+    value: str       # name as written
+    target: str | None  # page key, None if broken
+
+
+@dataclass(frozen=True)
+class Relation:
+    other: str       # page key
+    kind: str
+    stated: bool     # False if only stated on the other page
+
+
+def _strings(value) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [str(v) for v in value if v not in (None, "")]
+    return [str(value)] if str(value) else []
+
+
+def inverseKind(kind: str) -> str:
+    return INVERSE.get(kind, kind)
+
+
+class LoreIndex:
+
+    def __init__(self, project: Project) -> None:
+        self.project = project
+        self.rebuild()
+
+    @property
+    def root(self) -> Path:
+        return self.project.path
+
+    def rebuild(self) -> None:
+        self.pages: dict[str, LorePage] = {}
+        self.errors: dict[str, str] = {}
+        for lt in TYPES.values():
+            folder = self.root / "Lore" / lt.folder
+            if not folder.is_dir():
+                continue
+            for path in sorted(folder.glob("*.md")):
+                key = path.relative_to(self.root).as_posix()
+                try:
+                    self.pages[key] = LorePage(path, self.root)
+                except (StudioError, UnicodeDecodeError) as e:
+                    self.errors[key] = str(e)
+
+        self.byName: dict[str, str] = {}
+        self.duplicates: dict[str, list[str]] = {}
+        for key, page in self.pages.items():
+            for n in [page.name, *page.aliases]:
+                if n in self.byName and self.byName[n] != key:
+                    self.duplicates.setdefault(n, [self.byName[n]]).append(key)
+                else:
+                    self.byName[n] = key
+
+        self.links: list[Link] = []
+        self.relations: dict[str, list[Relation]] = {k: [] for k in self.pages}
+        for key, page in self.pages.items():
+            lt = TYPES[page.type]
+            for field in lt.links:
+                for v in _strings(page.get(field)):
+                    self.links.append(Link(key, field, v, self.byName.get(v)))
+            for rel in page.get("relationships") or []:
+                if not isinstance(rel, dict) or not rel.get("to"):
+                    continue
+                to, kind = str(rel["to"]), str(rel.get("kind") or "")
+                target = self.byName.get(to)
+                self.links.append(Link(key, "relationships", to, target))
+                if target:
+                    self.relations[key].append(Relation(target, kind, True))
+        for key, rels in list(self.relations.items()):
+            for r in rels:
+                if not r.stated:
+                    continue
+                back = self.relations[r.other]
+                if not any(b.other == key for b in back):
+                    back.append(Relation(key, inverseKind(r.kind), False))
+
+        self.matcher = NameMatcher(self.byName)
+        self._scanAppearances()
+
+    def broken(self) -> list[Link]:
+        return [lk for lk in self.links if lk.target is None]
+
+    def backlinks(self, key: str) -> list[Link]:
+        return [lk for lk in self.links if lk.target == key]
+
+    def find(self, name: str) -> LorePage | None:
+        key = self.byName.get(name)
+        return self.pages.get(key) if key else None
+
+    def names(self) -> list[str]:
+        return list(self.byName)
+
+    def _scanAppearances(self) -> None:
+        """appearances[key][bookId] = sorted novelWriter document handles."""
+        found: dict[str, dict[str, set[str]]] = {}
+        for book in self.project.books:
+            folder = self.project.bookFolder(str(book["id"]))
+            content = folder / "content" if folder else None
+            if not content or not content.is_dir():
+                continue
+            for doc in content.glob("*.nwd"):
+                try:
+                    text = doc.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                for line in text.splitlines():
+                    if line.startswith(("%", "@")):
+                        continue
+                    for _, _, name in self.matcher.find(line):
+                        key = self.byName[name]
+                        found.setdefault(key, {}).setdefault(str(book["id"]), set()).add(doc.stem)
+        self.appearances = {k: {b: sorted(h) for b, h in v.items()} for k, v in found.items()}
+
+    # Edits (each saves the files it touches, then rebuilds)
+
+    def addRelationship(self, aKey: str, bKey: str, kind: str) -> None:
+        a, b = self.pages[aKey], self.pages[bKey]
+        if aKey == bKey:
+            raise StudioError("A page cannot relate to itself")
+        _addRel(a, b.name, kind)
+        _addRel(b, a.name, inverseKind(kind))
+        a.save()
+        b.save()
+        self.rebuild()
+
+    def rename(self, key: str, newName: str) -> str:
+        """Rename a page and every reference to it. Returns the new key."""
+        page = self.pages[key]
+        old = page.name
+        if newName == old:
+            return key
+        if newName in self.byName and self.byName[newName] != key:
+            raise StudioError(f"{newName!r} is already used by {self.byName[newName]}")
+        if self.errors:
+            raise StudioError("Fix broken lore files before renaming: " + ", ".join(self.errors))
+
+        others = []
+        for lk in self.backlinks(key):
+            other = self.pages[lk.source]
+            if lk.field == "relationships":
+                for rel in other.get("relationships") or []:
+                    if isinstance(rel, dict) and str(rel.get("to")) == old:
+                        rel["to"] = newName
+                        other.touch()
+            else:
+                value = other.get(lk.field)
+                if isinstance(value, list):
+                    for i, v in enumerate(value):
+                        if str(v) == old:
+                            value[i] = newName
+                            other.touch()
+                elif str(value) == old:
+                    other.set(lk.field, newName)
+            if other is not page and other not in others:
+                others.append(other)
+
+        newPath = page.path.with_name(fileNameFor(newName))
+        if newPath != page.path and newPath.exists():
+            raise StudioError(f"{newPath} already exists")
+        oldPath = page.path
+        page.set("name", newName)
+        page.save(newPath)
+        if newPath != oldPath:
+            oldPath.unlink()
+        for other in others:
+            other.save()
+        self.rebuild()
+        return page.key
+
+
+def _addRel(page: LorePage, toName: str, kind: str) -> None:
+    rels = page.get("relationships")
+    if rels is None:
+        rels = CommentedSeq()
+        page.set("relationships", rels)
+    for r in rels:
+        if isinstance(r, dict) and str(r.get("to")) == toName:
+            if str(r.get("kind") or "") != kind:
+                r["kind"] = kind
+                page.touch()
+            return
+    entry = CommentedMap()
+    entry["to"] = toName
+    entry["kind"] = kind
+    entry.fa.set_flow_style()
+    rels.append(entry)
+    page.touch()
