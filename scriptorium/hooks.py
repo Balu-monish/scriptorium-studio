@@ -58,6 +58,7 @@ def attachMain(main: GuiMain) -> None:
     from scriptorium.session import LoreSession
     from scriptorium.sidepanel import LorePanel
     from scriptorium.studiobar import StudioBar
+    from scriptorium.syntaxpanel import SyntaxPanel
 
     session = LoreSession(parent=main)
     controller = StudioController(main, session)
@@ -67,6 +68,8 @@ def attachMain(main: GuiMain) -> None:
     controller.pinRequested.connect(panel.pin)
     controller.message.connect(panel.statusLine.setText)
     panel.jumpRequested.connect(controller.jumpTo)
+    syntax = SyntaxPanel(main, main.docEditor, below=panel)
     main.studio = controller
     main.studioBar = bar
     main.lorePanel = panel
+    main.syntaxPanel = syntax
