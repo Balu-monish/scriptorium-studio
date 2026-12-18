@@ -67,6 +67,8 @@ The web view (`PyQt6-WebEngine`, pinned in `requirements-studio.txt`) serves it 
 .venv\Scripts\python -m PyInstaller --noconfirm --clean setup\studio\ScriptoriumStudio.spec
 ```
 
+The spec is tracked although `.gitignore` has `*.spec` (an exception line keeps it; it was missing from the first W9 commit). A build from a clean `git archive` of the branch plus `vendor\azgaar\` was checked on 18 Dec.
+
 Output: `dist\ScriptoriumStudio\ScriptoriumStudio.exe` with its `_internal\` folder (about 700 MB:
 Qt and the web engine are most of it). It is one folder, not a single file: a one-file exe would
 unpack itself into %TEMP% on every start. Copy the whole folder; settings are kept in
@@ -80,7 +82,9 @@ powershell -ExecutionPolicy Bypass -File setup\studio\firewall.ps1 -Apply -Studi
 powershell -ExecutionPolicy Bypass -File setup\studio\firewall.ps1 -Check     # QW9.1, no admin needed
 ```
 
-Before and after any novelWriter rebase: `.venv\Scripts\python setup\studio\hookcheck.py` (W9.3).
+Before and after any novelWriter rebase: `.venv\Scripts\python setup\studio\hookcheck.py` (W9.3; `--repo <path>` checks another checkout, `--base <tag>` another upstream tag).
+
+**Cleaning:** `git clean -X` deletes `dist\` and `vendor\azgaar\` (both gitignored). Delete `__pycache__`, `tests\_temp` and `.ruff_cache` by hand instead while they exist.
 
 ## Test
 
