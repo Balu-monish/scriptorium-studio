@@ -82,3 +82,4 @@ studio-settings.yaml
 
 # Built Azgaar copy (W8): see BUILD.md; not versioned
 vendor/azgaar/
+!setup/studio/ScriptoriumStudio.spec
