@@ -48,6 +48,7 @@ class LoreIndex:
         self.byName: dict[str, str] = {}
         self.appearances: dict[str, dict[str, list[str]]] = {}
         self._scanned: dict[str, str] | None = None
+        self._parsed: dict[str, tuple[tuple[int, int], LorePage]] = {}  # key -> (mtime_ns, size), page
         self.rebuild()
 
     @property
@@ -64,9 +65,10 @@ class LoreIndex:
             for path in sorted(folder.glob("*.md")):
                 key = path.relative_to(self.root).as_posix()
                 try:
-                    self.pages[key] = LorePage(path, self.root)
+                    self.pages[key] = self._load(key, path)
                 except (StudioError, UnicodeDecodeError) as e:
                     self.errors[key] = str(e)
+        self._parsed = {k: v for k, v in self._parsed.items() if k in self.pages}
 
         self.byName: dict[str, str] = {}
         self.duplicates: dict[str, list[str]] = {}
@@ -103,6 +105,21 @@ class LoreIndex:
         self.matcher = NameMatcher(self.byName)
         if self._scanned != self.byName:
             self.rescanAppearances()
+
+    def _load(self, key: str, path: Path) -> LorePage:
+        """Parse a page, or reuse last rebuild's page if the file did not change and has no unsaved edit."""
+        try:
+            st = path.stat()
+            stamp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = None
+        cached = self._parsed.get(key)
+        if stamp is not None and cached is not None and cached[0] == stamp and not cached[1]._dirty:
+            return cached[1]
+        page = LorePage(path, self.root)
+        if stamp is not None:
+            self._parsed[key] = (stamp, page)
+        return page
 
     def broken(self) -> list[Link]:
         return [lk for lk in self.links if lk.target is None]

@@ -332,3 +332,22 @@ def testSettings_MoveProjectsRoot(proj: Path, tmp_path: Path):
     assert index.errors == {} and index.broken() == []
     assert index.find("Mira").path.is_relative_to(newRoot.resolve())
     assert index.appearances[index.byName["Mira"]] == {"B1": ["0000000000abc"]}
+
+
+def testW2_DV_RebuildReparsesOnlyChangedFiles(proj: Path):
+    """QW2.2 at scale: a rebuild re-reads only files that changed or have unsaved edits (18 Dec)."""
+    ix = LoreIndex(Project(proj))
+    kael, mira = ix.pages["Lore/characters/Kael.md"], ix.pages["Lore/characters/Mira.md"]
+    path = proj / "Lore/characters/Kael.md"
+    _write(path, path.read_text(encoding="utf-8").replace("name: Kael", "name: Kaelan"))
+    ix.rebuild()
+    assert ix.pages["Lore/characters/Mira.md"] is mira          # unchanged: reused
+    assert ix.pages["Lore/characters/Kael.md"] is not kael      # changed: parsed again
+    assert "Kaelan" in ix.byName and "Kael" not in ix.byName
+    mira = ix.pages["Lore/characters/Mira.md"]
+    mira.set("role", "unsaved edit")
+    ix.rebuild()
+    assert ix.pages["Lore/characters/Mira.md"] is not mira      # unsaved edit: fresh from disk
+    path.unlink()
+    ix.rebuild()
+    assert "Lore/characters/Kael.md" not in ix.pages and "Lore/characters/Kael.md" not in ix._parsed
