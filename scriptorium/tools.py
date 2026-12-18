@@ -11,7 +11,7 @@ from PyQt6.QtCore import QProcess, QTimer, pyqtSignal
 from PyQt6.QtGui import QFontDatabase, QTextCursor
 from PyQt6.QtWidgets import (
     QApplication, QComboBox, QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu,
-    QMessageBox, QPlainTextEdit, QPushButton, QToolBar, QToolButton, QVBoxLayout, QWidget,
+    QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QToolBar, QToolButton, QVBoxLayout, QWidget,
 )
 from ruamel.yaml.comments import CommentedMap
 
@@ -260,6 +260,9 @@ class Tools(QToolButton):
         self.setText("Tools")
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(self)
+        self.newProjectAction = menu.addAction("New project…", self.newProject)
+        self.rootAction = menu.addAction("Projects folder…", self.chooseProjectsRoot)
+        menu.addSeparator()
         self.commitAction = menu.addAction("Commit now", self.commitNow)
         self.historyAction = menu.addAction("History…", self.openHistory)
         menu.addSeparator()
@@ -319,6 +322,48 @@ class Tools(QToolButton):
             # after the switch finishes, so novelWriter has saved and closed the old book
             QTimer.singleShot(0, lambda: self.commit(old, f"Session end, {dt.datetime.now():%Y-%m-%d %H:%M}", True))
 
+    def chooseProjectsRoot(self, path: Path | None = None) -> Path | None:
+        """Where the projects live (first run of the exe, or after moving them, e.g. to V:)."""
+        from PyQt6.QtWidgets import QFileDialog
+
+        if path is None:
+            current = Settings().projectsRoot
+            chosen = QFileDialog.getExistingDirectory(self, "Projects folder", str(current or Path.home()))
+            if not chosen:
+                return None
+            path = Path(chosen)
+        if not path.is_dir():
+            self.message.emit(f"{path} is not a folder")
+            return None
+        settings = self.controller.session.settings = Settings()
+        settings.projectsRoot = path
+        self.controller.session.projectChanged.emit()  # the Studio bar re-reads the project list
+        self.message.emit(f"Projects folder: {path}")
+        return path
+
+    def newProject(self) -> Path | None:
+        from scriptorium.newproject import NewProjectDialog
+
+        root = Settings().projectsRoot
+        if root is None or not root.is_dir():
+            root = self.chooseProjectsRoot()
+            if root is None:
+                return None
+        dlg = NewProjectDialog(root, self.window())
+        if not dlg.exec() or dlg.path is None:
+            return None
+        self.openProject(dlg.path)
+        return dlg.path
+
+    def openProject(self, path: Path) -> None:
+        bar = getattr(self.controller.main, "studioBar", None)
+        if bar is not None:
+            bar.refresh()
+            bar.selectProject(path)
+        else:
+            self.controller.selectProject(path)
+        self.message.emit(f"Created {path.name}. Next: New book…")
+
     def openHistory(self) -> HistoryDialog:
         self.historyDialog = HistoryDialog(self.controller, self.panel, self.window())
         self.historyDialog.refresh()
@@ -340,7 +385,15 @@ class Tools(QToolButton):
 
 def attach(bar: QToolBar, controller: StudioController, panel: LorePanel) -> Tools:
     """Add the Tools menu to the Studio bar (called from hook 2's attachMain)."""
+    from scriptorium import APP_NAME, __version__
+
     tools = Tools(controller, panel, bar)
     tools.message.connect(controller.message)
     bar.addWidget(tools)
+    spacer = QWidget()
+    spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+    bar.addWidget(spacer)
+    tools.versionLabel = QLabel(f"{APP_NAME} {__version__}  ")
+    tools.versionLabel.setEnabled(False)
+    bar.addWidget(tools.versionLabel)
     return tools

@@ -76,6 +76,8 @@ class Dashboard(QWidget):
         self.books = QTreeWidget()
         self.books.setHeaderLabels(["Book", "Type", "Words", "Goal", "Progress", "Deadline", "Words/day needed"])
         self.books.setAlternatingRowColors(True)
+        self.books.setToolTip("Double-click a book to set its word goal and deadline")
+        self.books.itemActivated.connect(self._bookActivated)
         dl.addWidget(self.books, 1)
         self.tabs.addTab(dash, "Dashboard")
 
@@ -271,6 +273,16 @@ class Dashboard(QWidget):
         self.books.expandAll()
         for c in range(self.books.columnCount()):
             self.books.resizeColumnToContents(c)
+
+    def _bookActivated(self, item: QTreeWidgetItem) -> None:
+        from scriptorium.newproject import BookGoalDialog
+
+        project = self.session.project
+        bookId = item.data(0, KEY_ROLE)
+        if project is None or not bookId:
+            return
+        if BookGoalDialog(project, str(bookId), self).exec():
+            self.refreshStats()
 
     # Hours
 

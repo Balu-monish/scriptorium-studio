@@ -60,6 +60,28 @@ The web view (`PyQt6-WebEngine`, pinned in `requirements-studio.txt`) serves it 
 .venv\Scripts\python novelWriter.py
 ```
 
+## Package: Scriptorium Studio exe (W9)
+
+```
+.venv\Scripts\python -m pip install -r requirements-build.txt     # PyInstaller, build only
+.venv\Scripts\python -m PyInstaller --noconfirm --clean setup\studio\ScriptoriumStudio.spec
+```
+
+Output: `dist\ScriptoriumStudio\ScriptoriumStudio.exe` with its `_internal\` folder (about 700 MB:
+Qt and the web engine are most of it). It is one folder, not a single file: a one-file exe would
+unpack itself into %TEMP% on every start. Copy the whole folder; settings are kept in
+`studio-settings.yaml` next to the exe (Tools → Projects folder… on first start).
+The version is in `scriptorium/__init__.py`, `setup\studio\version.txt` and shown on the Studio bar.
+
+Then block its outbound traffic (admin PowerShell, once and after every move or update):
+
+```
+powershell -ExecutionPolicy Bypass -File setup\studio\firewall.ps1 -Apply -StudioDir <folder with the exe>
+powershell -ExecutionPolicy Bypass -File setup\studio\firewall.ps1 -Check     # QW9.1, no admin needed
+```
+
+Before and after any novelWriter rebase: `.venv\Scripts\python setup\studio\hookcheck.py` (W9.3).
+
 ## Test
 
 ```

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,16 @@ from scriptorium.yamlio import StudioError, dumpYaml, loadYaml, nullWordOf, read
 BOOK_TYPES = ("main", "spin-off", "prequel", "short")
 BOOK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-SETTINGS_FILE = Path(__file__).resolve().parent.parent / "studio-settings.yaml"
+
+
+def appDir() -> Path:
+    """app\\ when run from source; the folder of ScriptoriumStudio.exe when packaged (W9)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+SETTINGS_FILE = appDir() / "studio-settings.yaml"
 
 
 class YamlFile:
