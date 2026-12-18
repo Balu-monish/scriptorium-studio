@@ -217,11 +217,11 @@ def testW3_BodySplitJoin():
     body = "Free notes…\n\n## Changes by book\n- B2: older.\nstray line\n\n## Later\nmore\n"
     notes, changes, rest = splitBody(body)
     assert notes == "Free notes…"
-    assert changes == {"B2": "older."}
+    assert changes == [("B2", "older.")]
     assert "stray line" in rest and "## Later\nmore" in rest
-    out = joinBody(notes, {**changes, "B1": "young"}, rest)
+    out = joinBody(notes, [*changes, ("B1", "young")], rest)
     assert out.startswith("Free notes…\n\n## Changes by book\n- B2: older.\n- B1: young\nstray line\n")
-    assert splitBody("Just notes\n") == ("Just notes\n", {}, "")
+    assert splitBody("Just notes\n") == ("Just notes\n", [], "")
 
 
 def testW3_LockedFileKeepsEdit(qtbot, panel: LorePanel, proj: Path, monkeypatch):

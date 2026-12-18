@@ -90,28 +90,34 @@ class LoreForm(QScrollArea):
 
     # Page handling
 
-    def openPage(self, key: str) -> None:
-        self.flush()
+    def openPage(self, key: str) -> bool:
+        """Show a page. Refused (False) while this form's edit is still unsaved."""
+        if not self.flush():
+            return key == self.key  # keep the user's unsaved version on screen
         assert self.session.index is not None
         self.key = key
         self.page = self.session.index.pages[key]
         self._conflict = False
         self._build()
         self.opened.emit()
+        return True
 
     def closePage(self) -> None:
-        self.flush()
+        if not self.flush():
+            return
         self.key = self.page = None
         self.closed.emit()
 
-    def flush(self, force: bool = False) -> None:
+    def flush(self, force: bool = False) -> bool:
+        """Save pending edits. False if they are still unsaved."""
         self._timer.stop()
         if self.page is None or not self.page.dirty:
-            return
+            return True
         try:
             self.page.save(force=force)
             self._conflict = False
             self.status.emit("Saved")
+            return True
         except WriteError as e:
             self.status.emit(f"Not saved yet, retrying: {e}")
             self._timer.start()
@@ -119,6 +125,11 @@ class LoreForm(QScrollArea):
             self._conflict = True
             self.status.emit(f"Not saved: {e}")
             self._conflictBox.show()
+        return False
+
+    @property
+    def unsaved(self) -> bool:
+        return self.page is not None and self.page.dirty
 
     def _changed(self) -> None:
         self._timer.start()
@@ -169,7 +180,7 @@ class LoreForm(QScrollArea):
         cb.setContentsMargins(0, 0, 0, 0)
         cb.addWidget(QLabel("Changed outside Studio."))
         keep = QPushButton("Keep mine")
-        keep.clicked.connect(lambda: self.flush(force=True) or self._conflictBox.hide())
+        keep.clicked.connect(lambda: self.flush(force=True) and self._conflictBox.hide())
         load = QPushButton("Load file")
         load.clicked.connect(self._reloadFromDisk)
         cb.addWidget(keep)
@@ -514,7 +525,8 @@ class LoreForm(QScrollArea):
         assert self.page is not None and self.session.project is not None
         notes, changes, rest = splitBody(self.page.body)
         notes = notes.rstrip("\n")
-        self._bodyParts = [notes, dict(changes), rest]
+        entries = [[b, t] for b, t in changes]
+        self._bodyParts = [notes, entries, rest]
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -529,12 +541,18 @@ class LoreForm(QScrollArea):
         grp = QGroupBox("Changes by book")
         form = formLayout(grp)
         books = [str(b["id"]) for b in self.session.project.books]
-        for bid in books + [b for b in changes if b not in books]:
+        for bid in books + list(dict.fromkeys(b for b, _ in changes if b not in books)):
+            rows = [i for i, (b, _) in enumerate(entries) if b == bid]
+            if not rows:
+                entries.append([bid, ""])
+                rows = [len(entries) - 1]
             book = self.session.project.book(bid)
-            ln = QLineEdit(changes.get(bid, ""))
-            ln.textEdited.connect(lambda t, b=bid: self._setChange(b, t))
-            form.addRow(f"{bid}" + (f" – {book['title']}" if book else ""), ln)
-            self.fields[f"changes.{bid}"] = ln
+            for n, i in enumerate(rows, 1):
+                ln = QLineEdit(entries[i][1])
+                ln.textEdited.connect(lambda t, i=i: self._setChange(i, t))
+                name = f"{bid}" + (f" – {book['title']}" if book else "")
+                form.addRow(name if n == 1 else f"{name} ({n})", ln)
+                self.fields[f"changes.{bid}" if n == 1 else f"changes.{bid}.{n}"] = ln
         lay.addWidget(grp)
         return w
 
@@ -545,12 +563,12 @@ class LoreForm(QScrollArea):
         self._bodyParts[part] = text
         self._writeBody()
 
-    def _setChange(self, book: str, text: str) -> None:
-        self._bodyParts[1][book] = text
+    def _setChange(self, row: int, text: str) -> None:
+        self._bodyParts[1][row][1] = text
         self._writeBody()
 
     def _writeBody(self) -> None:
         assert self.page is not None
-        notes, changes, rest = self._bodyParts
-        self.page.body = joinBody(notes, changes, rest)
+        notes, entries, rest = self._bodyParts
+        self.page.body = joinBody(notes, [(b, t) for b, t in entries], rest)
         self._changed()

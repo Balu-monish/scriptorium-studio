@@ -40,6 +40,9 @@ class LorePage:
             raise StudioError(f"{where}: unknown or missing type {data.get('type')!r}")
         if not data.get("name"):
             raise StudioError(f"{where}: missing name")
+        for field in ("aliases", "relationships"):
+            if data.get(field) is not None and not isinstance(data[field], list):
+                raise StudioError(f"{where}: {field} must be a list, e.g. {field}: [a, b]")
         self.data = data
         self._null = nullWordOf(head)
         self._dirty = False

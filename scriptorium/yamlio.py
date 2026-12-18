@@ -12,6 +12,7 @@ from typing import Any
 
 from ruamel.yaml import YAML
 from ruamel.yaml.error import MarkedYAMLError, YAMLError
+from ruamel.yaml.representer import RoundTripRepresenter
 
 BOM = "\ufeff"
 
@@ -33,9 +34,15 @@ def yaml(nullWord: str | None = None) -> YAML:
     y.width = 4096
     y.indent(mapping=2, sequence=4, offset=2)
     if nullWord:
-        y.representer.add_representer(
+        # add_representer changes the class it is called on: use a private subclass,
+        # or every later dump in the process would write nullWord too
+        class _NullRepresenter(RoundTripRepresenter):
+            pass
+
+        _NullRepresenter.add_representer(
             type(None), lambda r, _: r.represent_scalar("tag:yaml.org,2002:null", nullWord)
         )
+        y.Representer = _NullRepresenter
     return y
 
 

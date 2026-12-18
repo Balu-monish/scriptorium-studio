@@ -16,7 +16,7 @@ class LoreWatcher(QObject):
 
     def __init__(
         self, index: LoreIndex, delayMs: int = 300, parent: QObject | None = None,
-        beforeRebuild: Callable[[], None] | None = None,
+        beforeRebuild: Callable[[], object] | None = None,
     ) -> None:
         super().__init__(parent)
         self.index = index

@@ -18,6 +18,7 @@ from scriptorium.watcher import LoreWatcher
 from scriptorium.yamlio import StudioError
 
 CHANGES_HEAD = "## Changes by book"
+UNSAVED = "A lore edit is not saved yet. Choose Keep mine or Load file first."
 _CHANGE_LINE = re.compile(r"^- *([A-Za-z0-9_-]+) *: ?(.*)$")
 
 
@@ -33,22 +34,26 @@ class LoreSession(QObject):
         self.project: Project | None = None
         self.index: LoreIndex | None = None
         self._watcher: LoreWatcher | None = None
-        self._flushers: list[Callable[[], None]] = []
+        self._flushers: list[Callable[[], bool]] = []
 
     def projects(self) -> list[Path]:
         self.settings = Settings(self.settings.path)  # pick up changes made elsewhere
         root = self.settings.projectsRoot
         return discoverProjects(root) if root else []
 
-    def addFlusher(self, fn: Callable[[], None]) -> None:
+    def addFlusher(self, fn: Callable[[], bool]) -> None:
+        """fn saves pending edits and returns False if some are still unsaved."""
         self._flushers.append(fn)
 
-    def flush(self) -> None:
-        for fn in self._flushers:
-            fn()
+    def flush(self) -> bool:
+        """Save every pending edit. False if any is still unsaved (conflict or lock)."""
+        results = [fn() for fn in self._flushers]
+        return all(results)
 
-    def open(self, path: Path | None) -> None:
-        self.flush()
+    def open(self, path: Path | None) -> bool:
+        """Switch projects. Refused (False) while a lore edit is still unsaved."""
+        if not self.flush():
+            return False
         if self._watcher:
             self._watcher.deleteLater()
         self.project = self.index = self._watcher = None
@@ -58,6 +63,7 @@ class LoreSession(QObject):
             self._watcher = LoreWatcher(self.index, parent=self, beforeRebuild=self.flush)
             self._watcher.indexChanged.connect(self.indexChanged)
         self.projectChanged.emit()
+        return True
 
     def projectFor(self, path: Path | None) -> Path | None:
         """The Studio project containing path (e.g. a novelWriter book)."""
@@ -128,24 +134,25 @@ class LoreSession(QObject):
         return self.index.root / "Lore" / value
 
 
-def splitBody(body: str) -> tuple[str, dict[str, str], str]:
-    """Split a page body into (notes, {book id: change}, rest).
+def splitBody(body: str) -> tuple[str, list[tuple[str, str]], str]:
+    """Split a page body into (notes, [(book id, change), ...], rest).
 
-    rest keeps any lines of the Changes section that are not '- ID: text'
-    and everything after the next heading, so nothing is lost.
+    Every '- ID: text' line is kept in order, also several for one book.
+    rest keeps any other lines of the Changes section and everything after
+    the next heading, so nothing is lost.
     """
     lines = body.split("\n")
     start = next((i for i, ln in enumerate(lines) if ln.strip() == CHANGES_HEAD), None)
     if start is None:
-        return body, {}, ""
+        return body, [], ""
     end = next(
         (i for i in range(start + 1, len(lines)) if lines[i].startswith("#")), len(lines)
     )
-    changes: dict[str, str] = {}
+    changes: list[tuple[str, str]] = []
     extra: list[str] = []
     for ln in lines[start + 1:end]:
         if m := _CHANGE_LINE.match(ln):
-            changes[m.group(1)] = m.group(2)
+            changes.append((m.group(1), m.group(2)))
         elif ln.strip():
             extra.append(ln)
     rest = "\n".join(extra + lines[end:]) if end < len(lines) or extra else ""
@@ -153,10 +160,10 @@ def splitBody(body: str) -> tuple[str, dict[str, str], str]:
     return notes, changes, rest
 
 
-def joinBody(notes: str, changes: dict[str, str], rest: str) -> str:
+def joinBody(notes: str, changes: list[tuple[str, str]], rest: str) -> str:
     out = notes.rstrip("\n") + "\n\n" if notes.strip() else ""
     out += CHANGES_HEAD + "\n"
-    for book, text in changes.items():
+    for book, text in changes:
         if text.strip():
             out += f"- {book}: {text.strip()}\n"
     if rest.strip():

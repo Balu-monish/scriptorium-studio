@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 from scriptorium.loreform import LoreForm, portraitPixmap
 from scriptorium.names import MATCHER
 from scriptorium.schema import TYPES
-from scriptorium.session import LoreSession
+from scriptorium.session import UNSAVED, LoreSession
 
 KEY_ROLE = Qt.ItemDataRole.UserRole
 CURSOR_DELAY_MS = 150
@@ -178,9 +178,21 @@ class LorePanel(QDockWidget):
         self.onCursorMoved()
 
     def eventFilter(self, obj: QObject | None, event: QEvent | None) -> bool:
-        if event is not None and event.type() == QEvent.Type.Close:
-            self.session.flush()
+        if event is not None and event.type() == QEvent.Type.Close and not self.session.flush():
+            event.ignore()  # keep the window open until the unsaved lore edit is resolved
+            self.showUnsaved()
+            return True
         return False
+
+    def showUnsaved(self) -> None:
+        """Bring the form with an unsaved edit to the front."""
+        for f in (self.form, self.card):
+            if f.unsaved:
+                self.show()
+                self.raise_()
+                self.stack.setCurrentWidget(f)
+                self.statusLine.setText(UNSAVED)
+                return
 
     # Card, pin and full form
 

@@ -16,7 +16,7 @@ import scriptorium.hooks as hooks
 from scriptorium.books import createBook, isBookProject, spellLang
 from scriptorium.grammar import GrammarService, Issue, words
 from scriptorium.names import MATCHER, POSSESSIVE
-from scriptorium.session import LoreSession
+from scriptorium.session import UNSAVED, LoreSession
 from scriptorium.yamlio import StudioError
 
 if TYPE_CHECKING:
@@ -91,7 +91,9 @@ class StudioController(QObject):
             path = path.resolve()
         if path == current:
             return
-        self.session.open(path)
+        if not self.session.open(path):
+            self.message.emit(UNSAVED)
+            return
         novel = self._novelPath()
         if novel and self.session.projectFor(novel) != path:
             self._busy = True
@@ -152,7 +154,8 @@ class StudioController(QObject):
         novel = self._novelPath()
         found = self.session.projectFor(novel)
         if found is not None and (self.session.project is None or self.session.project.path != found.resolve()):
-            self.session.open(found.resolve())
+            if not self.session.open(found.resolve()):
+                self.message.emit(UNSAVED)
         self._detectBook()
         if self.bookId:
             self._bookOpened(False)
