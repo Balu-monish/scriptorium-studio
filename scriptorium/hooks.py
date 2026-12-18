@@ -71,7 +71,10 @@ def attachMain(main: GuiMain) -> None:
     syntax = SyntaxPanel(main, main.docEditor, below=panel)
     from scriptorium.dashboard import attach as attachDashboard
 
+    from scriptorium.tools import attach as attachTools
+
     main.dashboard = attachDashboard(bar, controller, panel)
+    main.studioTools = attachTools(bar, controller, panel)
     main.studio = controller
     main.studioBar = bar
     main.lorePanel = panel
