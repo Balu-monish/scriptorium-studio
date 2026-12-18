@@ -69,6 +69,9 @@ def attachMain(main: GuiMain) -> None:
     controller.message.connect(panel.statusLine.setText)
     panel.jumpRequested.connect(controller.jumpTo)
     syntax = SyntaxPanel(main, main.docEditor, below=panel)
+    from scriptorium.dashboard import attach as attachDashboard
+
+    main.dashboard = attachDashboard(bar, controller, panel)
     main.studio = controller
     main.studioBar = bar
     main.lorePanel = panel
