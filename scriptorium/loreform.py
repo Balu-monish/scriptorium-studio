@@ -70,6 +70,7 @@ class LoreForm(QScrollArea):
     status = pyqtSignal(str)
     moreRequested = pyqtSignal(str)
     jumpRequested = pyqtSignal(str, str, str)  # book id, document handle, name
+    mapRequested = pyqtSignal(str)  # a place's map: file in World\ (W8.3)
 
     def __init__(self, session: LoreSession, parent: QWidget | None = None, compact: bool = False) -> None:
         super().__init__(parent)
@@ -212,7 +213,10 @@ class LoreForm(QScrollArea):
         for field in shown:
             if field in SKIP:
                 continue
-            form.addRow(label(field), self._fieldWidget(field, lt.links.get(field), field in lt.lists))
+            w = self._fieldWidget(field, lt.links.get(field), field in lt.lists)
+            if field == "map" and isinstance(w, QLineEdit):
+                w = self._withMapButton(w)
+            form.addRow(label(field), w)
         box.addLayout(form)
 
         if lt.name == "character" or "relationships" in page.data:
@@ -276,6 +280,18 @@ class LoreForm(QScrollArea):
             w.textEdited.connect(lambda t: self._set(field, t))
         self.fields[field] = w
         return w
+
+    def _withMapButton(self, edit: QLineEdit) -> QWidget:
+        row = QWidget()
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        edit.setPlaceholderText("File in World\\, e.g. Ember.map")
+        btn = QPushButton("Open map")
+        btn.clicked.connect(lambda: edit.text().strip() and self.mapRequested.emit(edit.text().strip()))
+        lay.addWidget(edit, 1)
+        lay.addWidget(btn)
+        self.fields["map.open"] = btn
+        return row
 
     def _namesOf(self, type_: str) -> set[str]:
         assert self.session.index is not None

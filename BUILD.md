@@ -34,6 +34,26 @@ rmdir /s /q target
 Harper runs in a background thread (`scriptorium/grammar.py`); the binding releases the GIL while it checks
 (harper-core built with its `concurrent` feature). Per-project ignores and words live in `<project>\grammar.yaml`.
 
+## Maps: Azgaar copy (W8, once per Azgaar update)
+
+Maps show a local build of Azgaar's Fantasy Map Generator (MIT) from `vendor\azgaar\` (git-ignored).
+Pinned: **v1.162.0**, commit `90be2b47437036f02539b5c96d55883e779a03b3`, source zip SHA-256
+`a947893498ad5327e3a948fe7c9423ce46ba36493d769b6adfff9889a42b0a33`. Needs Node 24 only for the build.
+
+```
+:: Git Bash, in a scratch folder (never inside app\)
+curl -sL -o fmg.zip https://codeload.github.com/Azgaar/Fantasy-Map-Generator/zip/90be2b47437036f02539b5c96d55883e779a03b3
+sha256sum fmg.zip            # must match the SHA-256 above
+unzip -q fmg.zip && cd Fantasy-Map-Generator-90be2b47437036f02539b5c96d55883e779a03b3
+ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci --ignore-scripts --no-audit --no-fund
+npx vite build --mode electron       # desktop mode: relative paths, no analytics, no PWA
+cp -r dist-electron/renderer/. <app>/vendor/azgaar/
+```
+
+Then delete the scratch folder. `settings azgaar-path` can point Studio at another copy.
+The web view (`PyQt6-WebEngine`, pinned in `requirements-studio.txt`) serves it through the private
+`azgaar://` scheme, blocks every other request and keeps its browser profile in memory only.
+
 ## Run
 
 ```

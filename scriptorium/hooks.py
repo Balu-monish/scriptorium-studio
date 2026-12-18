@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from PyQt6.QtGui import QColor, QTextCharFormat
 
+from scriptorium import maps
 from scriptorium.names import MATCHER
 
 if TYPE_CHECKING:
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
     from scriptorium.grammar import GrammarService
 
 GRAMMAR: GrammarService | None = None
+maps.prepare()  # web view setup for Maps (W8): must happen before novelWriter creates the QApplication
 _nameFormat: QTextCharFormat | None = None
 
 
@@ -55,10 +57,13 @@ def attachMain(main: GuiMain) -> None:
     from PyQt6.QtCore import Qt
 
     from scriptorium.controller import StudioController
+    from scriptorium.dashboard import attach as attachDashboard
+    from scriptorium.maps import attach as attachMaps
     from scriptorium.session import LoreSession
     from scriptorium.sidepanel import LorePanel
     from scriptorium.studiobar import StudioBar
     from scriptorium.syntaxpanel import SyntaxPanel
+    from scriptorium.tools import attach as attachTools
 
     session = LoreSession(parent=main)
     controller = StudioController(main, session)
@@ -69,12 +74,9 @@ def attachMain(main: GuiMain) -> None:
     controller.message.connect(panel.statusLine.setText)
     panel.jumpRequested.connect(controller.jumpTo)
     syntax = SyntaxPanel(main, main.docEditor, below=panel)
-    from scriptorium.dashboard import attach as attachDashboard
-
-    from scriptorium.tools import attach as attachTools
-
     main.dashboard = attachDashboard(bar, controller, panel)
     main.studioTools = attachTools(bar, controller, panel)
+    main.studioMaps = attachMaps(controller, main.studioTools, panel)
     main.studio = controller
     main.studioBar = bar
     main.lorePanel = panel

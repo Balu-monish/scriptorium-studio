@@ -79,3 +79,6 @@ GEMINI.md
 # Scriptorium
 scriptorium/harper/target/
 studio-settings.yaml
+
+# Built Azgaar copy (W8): see BUILD.md; not versioned
+vendor/azgaar/

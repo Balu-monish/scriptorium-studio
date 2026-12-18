@@ -32,4 +32,8 @@ Used: **2 / 5**.
 | `scriptorium/controller.py` | `docEditor.viewport()` context-menu events (filtered before novelWriter's menu) | Harper right-click menu; anything else falls through to novelWriter |
 | `scriptorium/books.py` | `ProjectBuilder.buildProject`, `nwProject.nwx` `<item>` order, `content/*.md` | Create books; document order for "first appeared" |
 
-The W4 tests (`tests/scriptorium/test_w4.py`) exercise all of these in the real window.
+| `scriptorium/dashboard.py` | `SHARED.project.tree.sumCounts()`, `nwProject.nwx` `<meta wordCount>`, `meta/sessions.jsonl` records | Live and saved word counts; writing sessions (W6) |
+| `scriptorium/tools.py` | `docPanes.saveDocument()`, `manuscript.docbuild.DocumentBuilder`, `buildsettings.BuildCollection` / `BuildSettings`, `nwBuildFmt` | Commit and restore the open scene; export the open book (W7) |
+| `scriptorium/hooks.py` (import) | runs `maps.prepare()` when hook 1 imports it, before novelWriter creates the `QApplication` | Registers the `azgaar://` scheme for Maps (W8); no extra change to novelWriter |
+
+The W4, W6, W7 and W8 tests (`tests/scriptorium/test_w*.py`) exercise these in the real window.
