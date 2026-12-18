@@ -110,8 +110,8 @@ def bookSessions(folder: Path | None, bookId: str = "") -> list[Session]:
         if rec.get("type") != "record":
             continue
         try:
-            start = dt.datetime.fromisoformat(str(rec["start"]))
-            end = dt.datetime.fromisoformat(str(rec["end"]))
+            start = _local(dt.datetime.fromisoformat(str(rec["start"])))
+            end = _local(dt.datetime.fromisoformat(str(rec["end"])))
         except (KeyError, ValueError):
             continue
         total = (_int(rec.get("novel")) or 0) + (_int(rec.get("notes")) or 0)
@@ -141,13 +141,13 @@ def projectStats(
         bookId = str(b["id"])
         folder = project.bookFolder(bookId)
         words = live[bookId] if bookId in live else bookWords(folder)
-        goal = _int(b.get("goal-words"))
+        goal = _goal(b.get("goal-words"))
         deadline = _date(b.get("deadline"))
         books.append(BookStat(
             bookId, str(b.get("title") or ""), str(b.get("type") or "main"), depth, words,
             goal, deadline, pace(words, goal, deadline, today), bookSessions(folder, bookId),
         ))
-    goal = _int(project.meta.data.get("goal-words")) or (sum(b.goal or 0 for b in books) or None)
+    goal = _goal(project.meta.data.get("goal-words")) or (sum(b.goal or 0 for b in books) or None)
     return ProjectStat(project.path, project.title, books, goal)
 
 
@@ -180,6 +180,8 @@ class ToolingLog:
             raise StudioError(f"{self._file.path}: expected a mapping with 'entries:'")
         if data.get("entries") is None:
             data["entries"] = CommentedSeq()
+        elif not isinstance(data["entries"], list):
+            raise StudioError(f"{self._file.path}: 'entries' must be a list")
 
     @property
     def entries(self) -> list[tuple[dt.date, float, str]]:
@@ -188,7 +190,7 @@ class ToolingLog:
             if not isinstance(e, dict):
                 continue
             d, h = _date(e.get("date")), _float(e.get("hours"))
-            if d is not None and h is not None:
+            if d is not None and h is not None and 0 < h <= 24:  # as add() allows; drops nan and negatives
                 out.append((d, h, str(e.get("note") or "")))
         return out
 
@@ -210,6 +212,17 @@ def _int(value: object) -> int | None:
         return int(str(value).replace(",", "").replace("_", "")) if value not in (None, "") else None
     except ValueError:
         return None
+
+
+def _goal(value: object) -> int | None:
+    """A word goal: a positive whole number, else no goal."""
+    n = _int(value)
+    return n if n is not None and n > 0 else None
+
+
+def _local(when: dt.datetime) -> dt.datetime:
+    """novelWriter writes local times without a zone; a hand-edited zone is turned into local time."""
+    return when.astimezone().replace(tzinfo=None) if when.tzinfo is not None else when
 
 
 def _float(value: object) -> float | None:

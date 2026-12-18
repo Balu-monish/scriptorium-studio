@@ -60,6 +60,8 @@ def loadYaml(text: str, where: str) -> Any:
         raise StudioError(f"{where}: YAML error at line {line}: {e.problem}") from e
     except YAMLError as e:
         raise StudioError(f"{where}: YAML error: {e}") from e
+    except (ValueError, OverflowError) as e:  # e.g. an impossible date such as 2027-02-30
+        raise StudioError(f"{where}: YAML error: {e}") from e
 
 
 def dumpYaml(data: Any, nullWord: str | None = None) -> str:

@@ -277,3 +277,30 @@ def testW6_ReparentKeepsManuscript(qtbot, nwGUI: GuiMain, series: Path, studioSe
     assert digest() == before
     assert "parent: B2" in (series / "books.yaml").read_text(encoding="utf-8")
     dash.close()
+
+
+# Developer verification 18 Dec
+
+
+def testW6_DV_OddValuesInStats(series: Path, tmp_path: Path):
+    folder = series / "Books/B1 - Ember"
+    _write(folder / "meta/sessions.jsonl",
+           '{"type":"record","start":"2027-02-22T09:00:00+05:30","end":"2027-02-22T10:00:00+05:30","novel":5}\n'
+           '{"type":"record","start":"2027-02-23 09:00:00","end":"2027-02-23 10:00:00","novel":9}\n')
+    books = (series / "books.yaml").read_text(encoding="utf-8")
+    _write(series / "books.yaml", books.replace("goal-words: 90000", "goal-words: -5"))
+    st = projectStats(Project(series), today=TODAY)
+    assert [s.start.tzinfo for s in st.sessions] == [None, None]  # a zone in a hand-edited log is made local
+    assert weeks(st.sessions, [], TODAY)
+    assert st.books[0].goal is None and st.books[0].progress is None  # a goal must be positive
+
+    _write(series / "books.yaml", books.replace("deadline: 2027-03-31", "deadline: 2027-02-30"))
+    with pytest.raises(StudioError, match="YAML error: day is out of range"):
+        Project(series)
+
+    _write(tmp_path / "tooling-hours.yaml", "entries: 5\n")
+    with pytest.raises(StudioError, match="'entries' must be a list"):
+        ToolingLog(tmp_path)
+    _write(tmp_path / "tooling-hours.yaml", "entries:\n  - {date: 2027-03-01, hours: nan}\n"
+                                            "  - {date: 2027-03-01, hours: -3}\n  - {date: 2027-03-01, hours: 2}\n")
+    assert [h for _, h, _ in ToolingLog(tmp_path).entries] == [2.0]
