@@ -223,3 +223,47 @@ def testW7_ExportDocxChaptersInOrder(qtbot, nwGUI: GuiMain, studio: Path):
     pdf = nwGUI.studioTools.export("PDF")
     assert pdf is not None and pdf.read_bytes().startswith(b"%PDF")
     assert history.GITIGNORE.splitlines()[1] == "Exports/"
+
+
+# Developer verification 18 Dec
+
+
+def testW7_DV_LoreRestoreRefusedWhileUnsaved(qtbot, nwGUI: GuiMain, studio: Path):
+    """Keep mine would otherwise overwrite the restored text with the pending edit."""
+    from scriptorium.session import UNSAVED
+
+    _openBook(nwGUI, studio, "B1")
+    tools, panel = nwGUI.studioTools, nwGUI.lorePanel
+    key = "Lore/characters/Kael.md"
+    assert tools.commitNow()
+    panel.openFull(key)
+    qtbot.keyClicks(panel.form.fields["role"], "smith")
+    _write(studio / key, KAEL.replace("Brother.", "Brother. Outside."))
+    assert not panel.session.flush()
+    before = (studio / key).read_bytes()
+    dlg = tools.openHistory()
+    dlg.target.setCurrentIndex(dlg.target.findText("Lore: Kael"))
+    assert not dlg.restoreSelected(confirm=False)
+    assert dlg.status.text() == UNSAVED
+    assert (studio / key).read_bytes() == before
+    panel.form._reloadFromDisk()
+    assert dlg.restoreSelected(confirm=False)
+    dlg.close()
+
+
+def testW7_DV_GitLockIsAClearError(qtbot, nwGUI: GuiMain, studio: Path):
+    _openBook(nwGUI, studio, "B1")
+    tools = nwGUI.studioTools
+    _scene(nwGUI, "### Scene 1.1\n\nFirst.\n")
+    assert tools.commitNow()
+    _scene(nwGUI, "### Scene 1.1\n\nSecond.\n")
+    (studio / ".git/index.lock").write_text("")
+    with pytest.raises(StudioError, match="in use by another git program"):
+        history.commitAll(studio, "x")
+    dlg = tools.openHistory()
+    assert not dlg.restoreSelected(confirm=False)
+    assert "in use by another git program" in dlg.status.text()
+    assert "Second." in nwGUI.docEditor.getText()
+    (studio / ".git/index.lock").unlink()
+    assert dlg.restoreSelected(confirm=False)
+    dlg.close()

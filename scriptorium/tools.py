@@ -17,6 +17,7 @@ from ruamel.yaml.comments import CommentedMap
 
 from scriptorium import history
 from scriptorium.project import Settings
+from scriptorium.session import UNSAVED
 from scriptorium.yamlio import StudioError
 
 if TYPE_CHECKING:
@@ -217,7 +218,12 @@ class HistoryDialog(QDialog):
             return False
         kind, rel, handle = data
         if kind == "lore":
-            self.controller.session.flush()
+            if not self.controller.session.flush():
+                # an unresolved edit would overwrite the restored text on Keep mine
+                self.status.setText(UNSAVED)
+                if self.panel is not None:
+                    self.panel.showUnsaved()
+                return False
         else:
             self.controller.main.docPanes.saveDocument()
         try:

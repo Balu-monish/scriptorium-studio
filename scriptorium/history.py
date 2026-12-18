@@ -10,6 +10,7 @@ from pathlib import Path
 
 from dulwich import porcelain
 from dulwich.errors import NotGitRepository
+from dulwich.file import FileLocked
 from dulwich.objects import Commit
 from dulwich.repo import Repo
 
@@ -17,6 +18,8 @@ from scriptorium.yamlio import StudioError, writeText
 
 FALLBACK_IDENTITY = b"Studio <studio@localhost>"
 GITIGNORE = "Books/*/meta/\nExports/\n"
+LOCKED = ("The history is in use by another git program ({lock} exists). Close it and try again; "
+          "if no git program is running, delete that file.")
 
 
 @dataclass(frozen=True)
@@ -78,10 +81,13 @@ def commitAll(path: Path, message: str) -> str | None:
         untracked = [str(path / _rel(p)) for p in st.untracked]
         if not (untracked or st.unstaged or any(st.staged.values())):
             return None
-        if untracked:
-            porcelain.add(repo, untracked)
-        who = _identity(repo)
-        sha = porcelain.commit(repo, message.encode("utf-8"), author=who, committer=who, all=True)
+        try:
+            if untracked:
+                porcelain.add(repo, untracked)
+            who = _identity(repo)
+            sha = porcelain.commit(repo, message.encode("utf-8"), author=who, committer=who, all=True)
+        except FileLocked:
+            raise StudioError(LOCKED.format(lock=path / ".git" / "index.lock")) from None
         return sha.decode() if isinstance(sha, bytes) else str(sha)
 
 
