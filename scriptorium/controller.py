@@ -149,7 +149,13 @@ class StudioController(QObject):
             self.bookChanged.emit()
 
     def _novelProjectOpened(self) -> None:
+        from novelwriter import SHARED
+
         if self._busy:
+            return
+        if not SHARED.hasProject:
+            # novelWriter loads the index (and says so) before it marks the project open
+            QTimer.singleShot(0, self._novelProjectOpenedLater)
             return
         novel = self._novelPath()
         found = self.session.projectFor(novel)
@@ -160,6 +166,12 @@ class StudioController(QObject):
         if self.bookId:
             self._bookOpened(False)
         self._addSpellWords()
+
+    def _novelProjectOpenedLater(self) -> None:
+        from novelwriter import SHARED
+
+        if SHARED.hasProject and not self._busy:
+            self._novelProjectOpened()
 
     def _projectChanged(self) -> None:
         self.grammar.setProject(self.session.project)

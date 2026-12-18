@@ -161,3 +161,47 @@ def testQA_NullStyleDoesNotLeak():
     assert dumpYaml(data) == "a:\n"
     assert dumpYaml(data, "~") == "a: ~\n"
     assert dumpYaml(data) == "a:\n"
+
+
+# Developer verification 18 Dec: novelWriter's own Open Project was not followed
+
+
+def _twoSeries(nwGUI, tmp_path: Path, studioSettings: Path) -> tuple[Path, Path]:
+    from tests.scriptorium.test_w4 import _openBook, _project
+
+    root = tmp_path / "Projects"
+    a, b = _project(root), _project(root, "Other")
+    Settings(studioSettings).projectsRoot = root
+    _openBook(nwGUI, b, "B1")  # makes Other's B1 novelWriter project
+    _openBook(nwGUI, a, "B1")
+    return a, b
+
+
+def testQA_DV_NovelOpenProjectIsFollowed(qtbot, nwGUI, tmp_path: Path, studioSettings: Path):
+    """novelWriter announces the index before it marks the project open; Studio must still follow."""
+    _a, b = _twoSeries(nwGUI, tmp_path, studioSettings)
+    nwGUI.closeProject(isYes=True)
+    assert nwGUI.openProject(Project(b).bookFolder("B1"))
+    qtbot.waitUntil(lambda: nwGUI.lorePanel.session.project is not None
+                    and nwGUI.lorePanel.session.project.path.name == "Other", timeout=2000)
+    assert nwGUI.studioBar.projectBox.currentText() == "Other"
+    assert nwGUI.studio.bookId == "B1"
+
+
+def testQA_DV_NovelOpenProjectDuringConflict(qtbot, nwGUI, tmp_path: Path, studioSettings: Path):
+    a, b = _twoSeries(nwGUI, tmp_path, studioSettings)
+    panel = nwGUI.lorePanel
+    panel.form.openPage("Lore/characters/Kael.md")
+    notes = panel.form.fields["notes"]
+    notes.moveCursor(notes.textCursor().MoveOperation.End)
+    qtbot.keyClicks(notes, " Pending.")
+    _write(a / "Lore/characters/Kael.md", KAEL + "Outside line.\n")
+    assert not panel.session.flush()
+    messages: list[str] = []
+    nwGUI.studio.message.connect(messages.append)
+    nwGUI.closeProject(isYes=True)
+    assert nwGUI.openProject(Project(b).bookFolder("B1"))
+    qtbot.waitUntil(lambda: UNSAVED in messages, timeout=2000)
+    assert panel.session.project.path == a.resolve()
+    assert "Pending." in panel.form.page.body
+    panel.form._reloadFromDisk()
