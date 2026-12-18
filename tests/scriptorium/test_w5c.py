@@ -283,3 +283,19 @@ def testW5c_QA_ChapterNumbersDoNotCollide(qtbot, nwGUI: GuiMain, studio: Path): 
     assert [c.item.itemName for c in tree.nodes[root].children] == [
         "Title Page", "Chapter 1", "Chapter 2", "Chapter 3", "Acknowledgements", "About the Author",
     ]
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(("bookId", "title"), [("b1", "Ember"), ("b1", "Other"), ("s1", "Other")])
+def testW5c_DV_IdDiffersOnlyByCase(qtbot, nwGUI: GuiMain, studio: Path, bookId: str, title: str):  # noqa: F811
+    """Developer verification 18 Dec: b1 next to B1 could share B1's folder on Windows."""
+    books = (studio / "books.yaml").read_text(encoding="utf-8")
+    before = sorted(p.name for p in (studio / "Books" / "B1 - Ember").rglob("*"))
+    dlg = _dialog(nwGUI, studio, title, bookId)
+    dlg._ok()
+    assert dlg.result() == 0
+    assert "already exists" in dlg.error.text()
+    _unchanged(studio, books)
+    assert sorted(p.name for p in (studio / "Books" / "B1 - Ember").rglob("*")) == before
+    with pytest.raises(StudioError, match="already exists"):
+        Project(studio).addBook(bookId, title)

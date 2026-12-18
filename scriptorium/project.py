@@ -115,6 +115,10 @@ class Project:
         """The folder addBook makes, after checking the id and title can name it."""
         if not BOOK_ID.fullmatch(bookId or ""):
             raise StudioError("A book id needs letters or digits (and - or _), e.g. B1")
+        # Windows folder names ignore case: b1 next to B1 could share a folder
+        taken = next((str(b["id"]) for b in self.books if str(b.get("id")).casefold() == bookId.casefold()), None)
+        if taken is not None:
+            raise StudioError(f"Book id {taken} already exists")
         title = title.strip()
         if not title:
             raise StudioError("A title is needed")
