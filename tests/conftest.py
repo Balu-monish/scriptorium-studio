@@ -117,6 +117,18 @@ def functionFixture(qtbot: QtBot) -> None:
     logging.getLogger("novelwriter").setLevel(logging.INFO)
 
 
+@pytest.fixture(autouse=True)
+def studioSettingsElsewhere(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep every test away from the real Studio settings (studio-settings.yaml in the app folder).
+
+    Studio reads its projects from there; GUI tests outside tests/scriptorium would otherwise see
+    the writer's real projects (the library replaces the welcome dialog) and write recovery drafts
+    beside them. tests/scriptorium/conftest.py points each test at its own file again.
+    """
+    path = tmp_path_factory.mktemp("studio") / "studio-settings.yaml"
+    monkeypatch.setenv("SCRIPTORIUM_SETTINGS", str(path))
+
+
 ##
 #  Core Test Folders
 ##
