@@ -1,88 +1,94 @@
-# novelWriter
+# Scriptorium Studio
 
-[![Tests](https://github.com/saga-soft/novelWriter/actions/workflows/tests.yml/badge.svg)](https://github.com/saga-soft/novelWriter/actions/workflows/tests.yml)
-[![Linting](https://github.com/saga-soft/novelWriter/actions/workflows/syntax.yml/badge.svg)](https://github.com/saga-soft/novelWriter/actions/workflows/syntax.yml)
-[![Cloudsmith](https://img.shields.io/badge/OSS%20hosting%20by-cloudsmith-blue?logo=cloudsmith&style=flat&link=https%3A%2F%2Fcloudsmith.com)](https://cloudsmith.com)
+A writing studio for long fiction series, built on a private fork of
+[novelWriter](https://novelwriter.io) (v26.3). Books stay plain novelWriter projects; Studio adds
+a shared Lore vault for the whole series, a calmer writing workspace, reading views, grammar
+checking, a dashboard, history and backups, maps, and a Windows package.
 
-<img align="left" style="margin: 0 0 4px 0;" src="https://raw.githubusercontent.com/saga-soft/novelWriter/main/setup/novelwriter_readme.png">
-
-novelWriter is a plain text editor designed for writing novels assembled from many smaller text
-documents. It uses a minimal formatting syntax inspired by Markdown, and adds a meta data syntax
-for comments, synopsis, and cross-referencing. It's designed to be a simple text editor that allows
-for easy organisation of text and notes, using human readable text files as storage for robustness.
-The project format is well suited both for version control software and file synchronisation tools.
-
-For more details, and how to install and use novelWriter, please see the main website and
-documentation.
-
-**Project Links**
-
-* Website: [novelwriter.io](https://novelwriter.io)
-* Documentation: [docs.novelwriter.io](https://docs.novelwriter.io)
-* Internationalisation: [crowdin.com/project/novelwriter](https://crowdin.com/project/novelwriter)
-* PyPi Project: [pypi.org/project/novelWriter](https://pypi.org/project/novelWriter)
-* Social Media: [fosstodon.org/@novelwriter](https://fosstodon.org/@novelwriter)
-
-_This project is developed and maintained with care by actual humans._
-
-## Sponsors & Attribution
-
-<table style="border: none;">
-<tr>
-  <td><img align="left" style="width: 25px;" src="https://raw.githubusercontent.com/saga-soft/novelWriter/main/setup/signpath_logo.png"></td>
-  <td>Free code signing on Windows provided by <a href="https://about.signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a>.</td>
-</tr>
-<tr>
-  <td><img align="left" style="width: 25px;" src="https://raw.githubusercontent.com/saga-soft/novelWriter/main/setup/cloudsmith_logo.png"></td>
-  <td>Free package repository hosting is graciously provided by <a href="https://cloudsmith.com">Cloudsmith</a>.</td>
-</tr>
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="media/runthrough-light.gif" alt="Run-through in the Light theme"><br><b>Light</b></td>
+    <td align="center" width="33%"><img src="media/runthrough-dark.gif" alt="Run-through in the Dark theme"><br><b>Dark</b></td>
+    <td align="center" width="33%"><img src="media/runthrough-sepia.gif" alt="Run-through in the Sepia theme"><br><b>Sepia</b></td>
+  </tr>
 </table>
 
+<sub>Run-throughs recorded from the app window on a demo series (fictional characters Mira and
+Kael): library, writing with lore names, Lore cards, reading views, Syntax panel, chapters and
+books, Focus mode and preferences.</sub>
 
-## Implementation
+## What's new (December 2026)
 
-novelWriter is written in Python and uses Qt6 with PyQt6 Python binding as the UI framework. It
-runs on Linux, Windows and MacOS. It can in principle run on any Operating System that also
-supports Qt, PyQt and Python.
+**New interface (UI rework, milestones M1–M8)**
+- **Project library** at start-up: covers or list, search, create, back up and restore projects,
+  and resume the last book where you left off.
+- **Workspace**: a tidier Studio bar, a Books menu, References and Focus toggles, panels that
+  adapt to narrow windows, and saved, restorable layouts.
+- **Three themes**: Scriptorium Light, Dark and Sepia (novelWriter's own themes still work).
+- **Reading views** (the Aa button): *Source*, *Live Preview* (markup hidden except on the line you
+  are editing) and *Clean* (a read-only page without comments, markup or private scene titles).
+- **@mentions**: type `@kael` to name a lore page; Live Preview hides the `@`, Clean and exports
+  print the page's name.
+- **Private scene titles**: scene headings stay out of word counts and exports.
+- **Recovery drafts**: if a document cannot be saved, a local draft is kept and offered when the
+  document is opened again. Quitting with unsaved work asks first.
+- **Workspace preferences**, Studio branding and icons.
 
-<p align="center">
-  <img width="80%" src="https://raw.githubusercontent.com/saga-soft/novelWriter/main/setup/screenshot.png">
-</p>
+**Also new (stages W6–W9)**
+- **Dashboard**: words, goals, progress, deadlines and pace per book, writing hours, characters,
+  unfinished items, places by region, a timeline and a relationship graph.
+- **History and backups**: commit now, auto-commit at the end of a session, history with diff and
+  restore, a backup command, and export of the open book to DOCX, PDF or ODT.
+- **Maps**: a local copy of the Azgaar fantasy map generator, offline, saved into the World folder.
+- **Package**: a one-folder Windows build (`ScriptoriumStudio.exe`) and a firewall check script.
 
+## Features
 
-## Project Contributions
+- **Series projects**: several books (main books and spin-offs) share one Lore vault of Markdown
+  pages with YAML front matter (characters, places, factions and more).
+- **Lore in the editor**: names and aliases are recognised as you type; Ctrl+click pins a card;
+  *Follow* tracks the latest mention; *Scene cast* lists who appears in the scene.
+- **Book structure**: new books with title page, chapters and scenes in one step; *Add chapter*;
+  arrange books by drag and drop.
+- **Grammar**: Harper checks in a background thread, nearest paragraphs first; *Check scene* lists
+  every issue. Hunspell keeps spelling.
+- **Syntax panel** (Ctrl+Shift+Y): searchable novelWriter syntax in plain words; click inserts.
+- Everything stays offline.
 
-Please don't make feature pull requests without first having discussed them with the maintainer.
-You can make a feature request in the [issues tracker](https://github.com/saga-soft/novelWriter/issues),
-or if the idea isn't fully formed, start a [discussion](https://github.com/saga-soft/novelWriter/discussions).
-Please also don't make pull requests to reformat or rewrite existing code unless there is a very
-good reason for doing so. Please do not submit AI generated content.
-See our [AI Policy](https://github.com/saga-soft/novelWriter/blob/main/AI_POLICY.md) for details.
+## Run from source
 
-Fixes and patches are welcome. Contributions related to packaging and installing novelWriter will
-also be appreciated, but please make an issue or a discussion topic first. Before contributing any
-code, please read the full
-[Contributing Guide](https://github.com/saga-soft/novelWriter/blob/main/CONTRIBUTING.md).
+Windows, Python 3.12. Pinned libraries are in `requirements-studio.txt`.
 
-Project credits are available in [CREDITS.md](https://github.com/saga-soft/novelWriter/blob/main/CREDITS.md).
+```
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-studio.txt
+.venv\Scripts\python novelWriter.py
+```
 
-**Note:** New features and most pre-releases are made on the `main` branch. Full releases are made
-from the `release` branch. So if you're submitting a fix to a current release, **including changes
-to documentation**, they must be made to the `release` branch.
+Building the exe, the Harper binding and the Azgaar copy: see [BUILD.md](BUILD.md).
 
+## Tests
 
-### Translations
+```
+.venv\Scripts\python -m pytest tests\scriptorium tests\editor tests\test_guimain.py -q   # Studio and regression set
+.venv\Scripts\python -m pytest tests -q                                                 # full suite
+```
 
-New translations are always welcome. This project uses Crowdin to maintain translations, and you
-can contribute translations at the [Crowdin project page](https://crowdin.com/project/novelwriter).
-If you have any questions, feel free to post them to the
-[Translations of novelWriter](https://github.com/saga-soft/novelWriter/issues/93) issue thread.
+## How Studio changes novelWriter
 
+All Studio code lives in `scriptorium/`. novelWriter's own files change only at five marked hook
+points (`# SCRIPTORIUM HOOK <n>`), listed in [HOOKS.md](HOOKS.md), and only by added lines, so the
+fork can follow novelWriter releases. `setup/studio/hookcheck.py` checks this.
+
+## Built on novelWriter
+
+novelWriter is a plain text editor for novels, by Veronica Berglyd Olsen and contributors:
+[novelwriter.io](https://novelwriter.io), [documentation](https://docs.novelwriter.io),
+[source](https://github.com/vkbo/novelWriter). Scriptorium Studio is an independent fork and is not
+affiliated with or supported by the novelWriter project; please do not report Studio issues there.
 
 ## Licence
 
-This is Open Source software, and novelWriter is licenced under GPLv3. See the
-[GNU General Public License website](https://www.gnu.org/licenses/gpl-3.0.en.html) for more
-details, or consult the [License](https://github.com/saga-soft/novelWriter/blob/main/LICENSE.md)
-document. Bundled assets and their licences are listed in the
-[Credits](https://github.com/saga-soft/novelWriter/blob/main/CREDITS.md) document.
+Scriptorium Studio, like novelWriter, is licensed under the GNU General Public License v3; see
+[LICENSE.md](LICENSE.md). Bundled assets and their licences are listed in [CREDITS.md](CREDITS.md).
+Studio icons are from [Lucide](https://lucide.dev) (ISC licence, `scriptorium/assets/Lucide-LICENSE.txt`).
