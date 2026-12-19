@@ -82,6 +82,22 @@ powershell -ExecutionPolicy Bypass -File setup\studio\firewall.ps1 -Apply -Studi
 powershell -ExecutionPolicy Bypass -File setup\studio\firewall.ps1 -Check     # QW9.1, no admin needed
 ```
 
+## Release pack (V1)
+
+After building the exe:
+
+```
+.venv\Scripts\python setup\studio\release.py      # --dist <build folder> --out <folder>
+```
+
+Writes `release\ScriptoriumStudio-<version>-win64.zip` (one folder: the exe, `_internal\`, README, licence,
+`RELEASE-NOTES.md`, `firewall.ps1`) and `SHA256SUMS.txt`. Settings, recovery drafts and logs that a real
+session leaves next to the exe are never packed. `release\` is gitignored. Before a release: bump
+`scriptorium/__init__.py`, `setup\studio\version.txt` and `setup\studio\RELEASE-NOTES.md` together
+(`tests/scriptorium/test_v1_release.py` checks they agree), rebuild, pack, unzip once and start the exe.
+Then tag `v<version>` on `studio` and attach the zip and `SHA256SUMS.txt` to a GitHub release
+(`gh release create`). 1.0.0 was released on 19 Dec 2026 (zip 283 MB).
+
 Before and after any novelWriter rebase: `.venv\Scripts\python setup\studio\hookcheck.py` (W9.3; `--repo <path>` checks another checkout, `--base <tag>` another upstream tag).
 
 **Cleaning:** `git clean -X` deletes `dist\` and `vendor\azgaar\` (both gitignored). Delete `__pycache__`, `tests\_temp` and `.ruff_cache` by hand instead while they exist.

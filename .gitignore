@@ -5,6 +5,7 @@
 /deploy/
 /dist/
 /dist_*/
+/release/
 *.spec
 !/setup/macos/novelWriter.spec
 *.egg-info
