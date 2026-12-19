@@ -43,9 +43,11 @@ def test_export_rules_private_scene_titles():
 def test_theme_files_are_studio_themes():
     names = [p.stem for p in hooks.themeFiles()]
     assert names == ["scriptorium_dark", "scriptorium_light", "scriptorium_sepia"]
-    for path in hooks.themeFiles():
-        data = path.read_bytes()
-        assert b"\r" not in data and data.endswith(b"\n") and not data.endswith(b"\n\n")
+    import tomllib
+
+    for path in hooks.themeFiles():  # line endings depend on the checkout (core.autocrlf); check content
+        main = tomllib.loads(path.read_text(encoding="utf-8"))["Main"]
+        assert main["name"].startswith("Scriptorium ") and main["mode"] in ("light", "dark")
 
 
 def test_bookmark_status_shape(qtbot):
