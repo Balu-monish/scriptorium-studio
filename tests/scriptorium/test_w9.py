@@ -150,8 +150,9 @@ def testW9_HookCheck(tmp_path: Path, monkeypatch, capsys):
 
 
 def testW9_SpecBundlesWhatStudioNeeds():
-    """W9.1: the PyInstaller spec ships novelWriter's assets, templates and the Azgaar copy."""
+    """W9.1: the PyInstaller spec ships novelWriter's assets, Studio's assets, templates and the Azgaar copy."""
     spec = (ROOT / "setup" / "studio" / "ScriptoriumStudio.spec").read_text(encoding="utf-8")
-    for needed in ('"assets")', '"templates")', '"vendor/azgaar")', 'collect_data_files("enchant")',
+    for needed in ('"assets")', '"scriptorium/assets")', '"templates")', '"vendor/azgaar")',
+                   'collect_data_files("enchant")',
                    'NAME = "ScriptoriumStudio"'):
         assert needed in spec, needed

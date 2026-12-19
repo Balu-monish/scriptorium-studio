@@ -47,6 +47,8 @@ class YamlFile:
         """Write only if the data changed since loading or the last save."""
         text = dumpYaml(self.data, self._null)
         if text != self._loaded:
+            if (readText(self.path)[0] if self.path.exists() else "") != self._raw:
+                raise StudioError(f"{self.path.name} changed outside Studio. Reopen before editing.")
             writeText(self.path, text, self._nl, self.root)
             self._raw = self._loaded = text
 
@@ -181,7 +183,7 @@ class Project:
     def arrange(self, layout: list[tuple[str, str | None]]) -> None:
         """Set parent and order for every book from a depth-first list of (id, parent)."""
         ids = {b["id"] for b in self.books}
-        if {i for i, _ in layout} != ids:
+        if len(layout) != len(ids) or {i for i, _ in layout} != ids:
             raise StudioError("The arrangement must list every book once")
         counts: dict[str | None, int] = {}
         for bookId, parent in layout:

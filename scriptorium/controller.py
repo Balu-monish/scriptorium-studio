@@ -15,7 +15,7 @@ import scriptorium.hooks as hooks
 
 from scriptorium.books import createBook, isBookProject, spellLang
 from scriptorium.grammar import GrammarService, Issue, words
-from scriptorium.names import MATCHER, POSSESSIVE
+from scriptorium.names import DIRECTIVE, MATCHER, POSSESSIVE, column, units
 from scriptorium.session import UNSAVED, LoreSession
 from scriptorium.yamlio import StudioError
 
@@ -91,6 +91,10 @@ class StudioController(QObject):
             path = path.resolve()
         if path == current:
             return
+        # The Studio tools show an unsaved Lore form first; the session then refuses to switch
+        tools = getattr(getattr(self, "main", None), "toolsPanel", None)
+        if tools is not None and not tools.flushLore():
+            return
         if not self.session.open(path):
             self.message.emit(UNSAVED)
             return
@@ -98,9 +102,11 @@ class StudioController(QObject):
         if novel and self.session.projectFor(novel) != path:
             self._busy = True
             try:
-                self.main.closeProject(isYes=True)
+                if not self.main.closeProject(isYes=True):
+                    return
             finally:
                 self._busy = False
+        self.session.open(path)
         self._detectBook()
 
     def selectBook(self, bookId: str | None) -> bool:
@@ -209,11 +215,13 @@ class StudioController(QObject):
         index = self.session.index
         names = frozenset(index.names()) if index else frozenset()
         if names == self._names:
+            MATCHER.bind(index)
             return
         self._removeSpellWords(self._names - names)
         self._names = names
         self.grammar.extraWords = self._spellForms(names)
         MATCHER.setNames(sorted(names))
+        MATCHER.bind(index)
         self._rehighlight()
         self._addSpellWords()
 
@@ -276,9 +284,9 @@ class StudioController(QObject):
         ):
             cursor = self.editor.cursorForPosition(event.position().toPoint())
             text = cursor.block().text()
-            if not text.startswith("@"):
-                name = MATCHER.at(text, cursor.positionInBlock())
-                if name and (key := self.session.index.byName.get(name)):
+            if not DIRECTIVE.match(text):
+                name = MATCHER.at(text, column(text, cursor.positionInBlock()))
+                if name and name not in self.session.index.duplicates and (key := self.session.index.byName.get(name)):
                     self.pinRequested.emit(key)
                     return True
         return False
@@ -406,10 +414,11 @@ class StudioController(QObject):
             return
         block = doc.begin()
         while block.isValid():
-            if not block.text().startswith(("@", "%")):
-                for start, end, found in MATCHER.find(block.text()):
+            if not block.text().startswith("%") and not DIRECTIVE.match(block.text()):
+                for a, b, found in MATCHER.find(block.text()):
                     if found == name:
                         cursor = QTextCursor(block)
+                        start, end = units(block.text()[:a]), units(block.text()[:b])
                         cursor.setPosition(block.position() + start)
                         cursor.setPosition(block.position() + end, QTextCursor.MoveMode.KeepAnchor)
                         self.editor.setTextCursor(cursor)

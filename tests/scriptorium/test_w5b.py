@@ -101,6 +101,32 @@ def testW5b_Search(ed, qtbot):
     assert len(panel.visibleEntries()) == sum(len(v) for v in CATALOGUE.values())
 
 
+def testW5b_FilterFeedbackAndKeyboard(ed, qtbot):
+    win, editor = ed
+    panel = SyntaxPanel(win, editor)
+    win.show()
+    _put(editor, "Mira", 0, 4)
+    panel.search.setText("zzzzzz")
+    assert "No matches" in panel.hint.text()
+    qtbot.keyClick(panel.search, Qt.Key.Key_Return)
+    assert editor.toPlainText() == "Mira"
+    panel.search.setText("bold")
+    group = panel.tree.topLevelItem(1)
+    assert group.text(1) == "1"
+    panel.tree.setCurrentItem(group.child(1))
+    with qtbot.waitSignal(panel.inserted) as signal:
+        qtbot.keyClick(panel.tree, Qt.Key.Key_Return)
+    assert signal.args == ["Bold"]
+    assert editor.toPlainText() == "**Mira**"
+    editor.undo()
+    assert editor.toPlainText() == "Mira"
+    panel.search.clear()
+    assert group.text(1) == str(group.childCount())
+    panel.tree.setCurrentItem(group)
+    qtbot.keyClick(panel.tree, Qt.Key.Key_Enter)
+    assert group.isExpanded()
+
+
 def testW5b_OneOpenAtATime(ed):
     win, editor = ed
     panel = SyntaxPanel(win, editor)

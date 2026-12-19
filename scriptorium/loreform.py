@@ -204,7 +204,10 @@ class LoreForm(QScrollArea):
             form.addRow("Aliases", aliases)
             self.fields["aliases"] = aliases
         elif page.aliases:
-            form.addRow(QLabel("Also: " + ", ".join(page.aliases)))
+            aliasesLabel = QLabel("Also: " + ", ".join(page.aliases))
+            aliasesLabel.setWordWrap(True)
+            aliasesLabel.setTextFormat(Qt.TextFormat.PlainText)
+            form.addRow(aliasesLabel)
         head.addLayout(form, 1)
         box.addLayout(head)
 
@@ -482,11 +485,13 @@ class LoreForm(QScrollArea):
         pic.setStyleSheet("border: 1px solid palette(mid);")
         pix = portraitPixmap(self.session.assetPath(self.page.get("portrait")), size)
         if pix.isNull():
-            pic.setText("No portrait")
+            pic.hide()
         else:
             pic.setPixmap(pix)
         self.fields["portrait"] = pic
         if self.compact:
+            if pix.isNull():
+                w.hide()
             lay.addWidget(pic)
             lay.addStretch(1)
             return w

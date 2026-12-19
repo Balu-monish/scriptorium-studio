@@ -145,6 +145,8 @@ from novelwriter.types import (
     QtWidgetShortcut,
 )
 
+import scriptorium.hooks  # SCRIPTORIUM HOOK 4
+
 logger = logging.getLogger(__name__)
 
 T_TextCheckBlock = tuple[QTextBlock, TextBlockData, int]
@@ -794,6 +796,7 @@ class GuiDocEditor(QTextEdit):
                 saveOk = self._nwDocument.writeDocument(text, forceWrite=True)
 
             if not saveOk:
+                scriptorium.hooks.saveFailed(self, text)  # SCRIPTORIUM HOOK 4
                 SHARED.error(self.tr("Could not save document."), info=self._nwDocument.error)
                 return False
 

@@ -65,6 +65,8 @@ from novelwriter.types import (
     QtTransparent,
 )
 
+import scriptorium.hooks  # SCRIPTORIUM HOOK 5
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -379,6 +381,7 @@ class GuiTheme:
         themes: list[Path] = []
         _listContent(themes, CONFIG.assetPath("themes"), ".toml")
         _listContent(themes, CONFIG.dataPath("themes"), ".toml")
+        themes.extend(scriptorium.hooks.studioThemes())  # SCRIPTORIUM HOOK 5
         self._scanThemes(themes)
 
         self.iconCache.initIcons()

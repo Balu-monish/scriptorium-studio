@@ -404,6 +404,10 @@ def testGuiTheme_SpecialColors(tstPaths: TstPaths):
 @pytest.mark.gui
 def testGuiTheme_Methods(monkeypatch: pytest.MonkeyPatch):
     """Test other themes methods."""
+    # Studio (hook 5) swaps the stock default themes for its own; this test checks the stock ones
+    import scriptorium.hooks
+
+    monkeypatch.setattr(scriptorium.hooks, "studioThemes", scriptorium.hooks.themeFiles)
     theme = GuiTheme()
     theme.iconCache = MagicMock()
     CONFIG.darkTheme = DEF_GUI_DARK

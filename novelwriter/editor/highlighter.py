@@ -337,6 +337,7 @@ class GuiDocHighlighter(QSyntaxHighlighter):
 
         offset = 0
         rules = None
+        text = scriptorium.hooks.blockText(self, text)  # SCRIPTORIUM HOOK 1
         if text.startswith("@"):  # Keywords and commands
             self.setCurrentBlockState(BLOCK_META)
             index = SHARED.project.index
@@ -524,6 +525,7 @@ class GuiDocHighlighter(QSyntaxHighlighter):
 
             scriptorium.hooks.highlightBlock(self, text, offset, utf16Map)  # SCRIPTORIUM HOOK 1
 
+        scriptorium.hooks.readingFormat(self, text, utf16Map)  # SCRIPTORIUM HOOK 1
         data = self.currentBlockUserData()
         if not isinstance(data, TextBlockData):
             data = TextBlockData()

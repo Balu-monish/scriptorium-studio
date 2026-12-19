@@ -36,6 +36,8 @@ from novelwriter.editor.viewer import GuiDocViewer
 from novelwriter.editor.viewerpanel import GuiDocViewerPanel
 from novelwriter.enum import nwDocAction, nwDocInsert, nwDocMode, nwView
 
+import scriptorium.hooks  # SCRIPTORIUM HOOK 4
+
 if TYPE_CHECKING:
     from novelwriter.dialogs.preferences import GuiNeedsUpdate
     from novelwriter.guimain import GuiMain
@@ -210,6 +212,8 @@ class GuiDocPanes(QWidget):
             if SHARED.focusMode:
                 SHARED.setFocusMode(False)
             self.saveDocument()
+            if scriptorium.hooks.keepDocument(self.mainGui):  # SCRIPTORIUM HOOK 4
+                return  # SCRIPTORIUM HOOK 4
             self.docEditor.clearEditor()
 
     def openDocument(
@@ -239,8 +243,11 @@ class GuiDocPanes(QWidget):
             self._switchingDocument = True
             try:
                 self.closeDocument()
+                if scriptorium.hooks.keepDocument(self.mainGui):  # SCRIPTORIUM HOOK 4
+                    return False  # SCRIPTORIUM HOOK 4
                 if self.docEditor.loadText(tHandle, tLine):
                     self.mainGui.projView.setSelectedHandle(tHandle, doScroll=doScroll)
+                    scriptorium.hooks.documentOpened(self.mainGui)  # SCRIPTORIUM HOOK 4
                 else:
                     return False
             finally:

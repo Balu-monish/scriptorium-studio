@@ -311,7 +311,8 @@ def testNWProject_Open(
         mp.setattr(ProjectXMLReader, "read", lambda *a: False)
         mp.setattr(ProjectXMLReader, "state", property(lambda *a: XMLReadState.NOT_NWX_FILE))
         assert project.openProject(fncPath, clearLock=True) is False
-        assert "Project file does not appear" in SHARED.lastAlert[0]
+        # Studio branding (scriptorium/branding.py) rewords it once a main window has run in this process
+        assert any(m in SHARED.lastAlert[0] for m in ("Project file does not appear", "Unrecognized project file"))
 
     # Unknown project file version
     with monkeypatch.context() as mp:

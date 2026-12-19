@@ -67,6 +67,8 @@ from novelwriter.tools.dictionaries import GuiDictionaries
 from novelwriter.tools.welcome import GuiWelcome
 from novelwriter.tools.writingstats import GuiWritingStats
 
+import scriptorium.hooks  # SCRIPTORIUM HOOK 4
+
 logger = logging.getLogger(__name__)
 
 
@@ -311,6 +313,7 @@ class GuiMain(QMainWindow):
             logger.info("Command line path: %s", cmdOpen)
             self.openProject(cmdOpen)
 
+        self._studioStartup = not (cmdOpen or SHARED.hasProject)  # SCRIPTORIUM HOOK 2
         if not SHARED.hasProject:
             self.showWelcomeDialog()
 
@@ -355,6 +358,8 @@ class GuiMain(QMainWindow):
                 return False
 
         self.docPanes.saveDocument()
+        if not scriptorium.hooks.canCloseProject(self):  # SCRIPTORIUM HOOK 4
+            return False  # SCRIPTORIUM HOOK 4
         saveOK = self.saveProject()
         doBackup = False
         if SHARED.project.data.doBackup and CONFIG.backupOnClose:
@@ -511,6 +516,8 @@ class GuiMain(QMainWindow):
     @pyqtSlot()
     def showWelcomeDialog(self) -> None:
         """Open the welcome dialog."""
+        if scriptorium.hooks.startLibrary(self):  # SCRIPTORIUM HOOK 2
+            return  # SCRIPTORIUM HOOK 2
         dialog = GuiWelcome(self)
         if CONFIG.moveMainWin and (screen := SHARED.mainScreen):
             dialog.move(screen.geometry().center() - dialog.rect().center())
@@ -615,6 +622,8 @@ class GuiMain(QMainWindow):
             # Ignore window size if in full screen mode
             CONFIG.setMainWinSize(self.geometry())
 
+        if not scriptorium.hooks.canQuit(self):  # SCRIPTORIUM HOOK 4
+            return False  # SCRIPTORIUM HOOK 4
         if SHARED.hasProject:
             self.closeProject(True)
         CONFIG.saveConfig()

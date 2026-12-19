@@ -165,7 +165,7 @@ def testGuiProjectSettings_SettingsPage(
     assert project.data.doBackup is False
 
     nwGUI._processProjectSettingsChanges()
-    assert nwGUI.windowTitle() == "Project Name - novelWriter"
+    assert nwGUI.windowTitle() == f"Project Name - {CONFIG.appName}"  # Studio branding renames the app
 
     # Without Enchant, only the default spell check entry is available
     with monkeypatch.context() as mp:
@@ -239,6 +239,14 @@ def testGuiProjectSettings_GoalsPage(qtbot: QtBot, nwGUI: GuiMain, projPath: Pat
     # qtbot.stop()
 
 
+
+def _useStockTheme(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Studio defaults to its own themes; the status colours below are novelWriter's stock ones."""
+    monkeypatch.setattr(CONFIG, "lightTheme", "default_light")
+    monkeypatch.setattr(CONFIG, "darkTheme", "default_dark")
+    SHARED.theme.loadTheme(force=True)
+
+
 @pytest.mark.gui
 def testGuiProjectSettings_StatusImport(
     qtbot: QtBot,
@@ -248,6 +256,7 @@ def testGuiProjectSettings_StatusImport(
     mockRnd: MockRnd,
 ):
     """Test the status and importance pages of the dialog."""
+    _useStockTheme(monkeypatch)
     monkeypatch.setattr(GuiEditLabel, "getLabel", lambda *a, text: (text, True))
     buildTestProject(NWProject(), projPath)
     nwGUI.openProject(projPath)
@@ -453,6 +462,7 @@ def testGuiProjectSettings_StatusImportExport(
     mockRnd: MockRnd,
 ):
     """Test the status and importance import/export."""
+    _useStockTheme(monkeypatch)
     buildTestProject(NWProject(), projPath)
     nwGUI.openProject(projPath)
 

@@ -38,6 +38,7 @@ class NewBookDialog(QDialog):
         self.setWindowTitle("New book")
         self.project = project
         form = QFormLayout(self)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.type = QComboBox()
         self.type.addItems(BOOK_TYPES)
         self.parentBox = QComboBox()
@@ -55,10 +56,10 @@ class NewBookDialog(QDialog):
         )
         self.subtitle = QLineEdit()
         self.author = QLineEdit(str(project.meta.data.get("author") or _lastAuthor()))
+        form.addRow("Title", self.title)
         form.addRow("Type", self.type)
         form.addRow("Parent", self.parentBox)
         form.addRow("Id", self.bookId)
-        form.addRow("Title", self.title)
         form.addRow("Subtitle", self.subtitle)
         form.addRow("Author", self.author)
         toggles = QGridLayout()
@@ -68,7 +69,13 @@ class NewBookDialog(QDialog):
         self.backMatter = QCheckBox("Back matter")
         for i, box in enumerate((self.dedication, self.epigraph, self.prologue, self.backMatter)):
             toggles.addWidget(box, i // 2, i % 2)
-        form.addRow("Include", toggles)
+        optional = QWidget()
+        optional.setLayout(toggles)
+        self.options = QCheckBox("Include front or back matter")
+        self.options.toggled.connect(optional.setVisible)
+        optional.hide()
+        form.addRow(self.options)
+        form.addRow(optional)
         self.chapters = QSpinBox()
         self.chapters.setRange(1, MAX_CHAPTERS)
         self.scenes = QSpinBox()
@@ -77,7 +84,8 @@ class NewBookDialog(QDialog):
         form.addRow("Chapters", self.chapters)
         form.addRow("Scenes per chapter", self.scenes)
         self.error = QLabel()
-        self.error.setStyleSheet("color: red;")
+        self.error.setWordWrap(True)
+        self.error.setTextFormat(Qt.TextFormat.PlainText)
         form.addRow(self.error)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._ok)
@@ -179,6 +187,9 @@ class ArrangeBooksDialog(QDialog):
                 self.tree.addTopLevelItem(it)
         self.tree.expandAll()
         lay.addWidget(self.tree)
+        self.error = QLabel()
+        self.error.setWordWrap(True)
+        lay.addWidget(self.error)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._ok)
         buttons.rejected.connect(self.reject)
@@ -201,7 +212,11 @@ class ArrangeBooksDialog(QDialog):
         return out
 
     def _ok(self) -> None:
-        self.project.arrange(self.layout_())
+        try:
+            self.project.arrange(self.layout_())
+        except (StudioError, OSError) as exc:
+            self.error.setText(str(exc))
+            return
         self.accept()
 
 
@@ -336,9 +351,9 @@ class StudioBar(QToolBar):
         project = self.session.project
         if project is None:
             return
-        dlg = NewBookDialog(project, self.controller.bookId, self)
-        if dlg.exec():
-            self.refreshBooks()
+        form = self.controller.main.toolsPanel.showForm(
+            "New book", lambda: NewBookDialog(project, self.controller.bookId, self))
+        form.title.setFocus()
 
     def addChapter(self) -> str | None:
         from novelwriter import SHARED
@@ -357,12 +372,11 @@ class StudioBar(QToolBar):
         return handle
 
     def openCheck(self) -> None:
-        if self.checkDialog is None:
-            self.checkDialog = CheckDialog(self.controller, self)
-        self.checkDialog.show()
-        self.checkDialog.raise_()
+        self.checkDialog = self.controller.main.toolsPanel.showForm(
+            "Check scene", lambda: CheckDialog(self.controller, self))
         self.checkDialog.run()
 
     def openArrange(self) -> None:
-        if self.session.project and ArrangeBooksDialog(self.session.project, self).exec():
-            self.refreshBooks()
+        if self.session.project:
+            self.controller.main.toolsPanel.showForm(
+                "Manage books", lambda: ArrangeBooksDialog(self.session.project, self))

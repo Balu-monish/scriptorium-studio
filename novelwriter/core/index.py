@@ -49,6 +49,8 @@ from novelwriter.models.novelmodel import NovelModel
 from novelwriter.text.counting import standardCounter
 from novelwriter.text.formats import processComment, processHeading
 
+import scriptorium.hooks  # SCRIPTORIUM HOOK 3
+
 if TYPE_CHECKING:
     from collections.abc import ItemsView, Iterable
 
@@ -342,6 +344,7 @@ class Index:
 
         # Run word counter for the whole text
         cC, wC, pC = standardCounter(text)
+        cC, wC, pC = scriptorium.hooks.countText(self._project, text, (cC, wC, pC))  # SCRIPTORIUM HOOK 3
         tItem.setCharCount(cC)
         tItem.setWordCount(wC)
         tItem.setParaCount(pC)
@@ -460,6 +463,7 @@ class Index:
     def _indexWordCounts(self, tHandle: str, text: str, sTitle: str) -> None:
         """Count text stats and save the counts to the index."""
         cC, wC, pC = standardCounter(text)
+        cC, wC, pC = scriptorium.hooks.countText(self._project, text, (cC, wC, pC))  # SCRIPTORIUM HOOK 3
         self._itemIndex.setHeadingCounts(tHandle, sTitle, cC, wC, pC)
 
     def _indexKeyword(

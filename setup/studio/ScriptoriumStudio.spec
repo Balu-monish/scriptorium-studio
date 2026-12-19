@@ -12,6 +12,7 @@ NAME = "ScriptoriumStudio"
 datas = [
     (str(ROOT / "novelwriter" / "assets"), "assets"),  # novelWriter looks next to its package when frozen
     (str(ROOT / "templates"), "templates"),
+    (str(ROOT / "scriptorium" / "assets"), "scriptorium/assets"),  # Studio icons and themes (design.ASSETS)
     (str(ROOT / "LICENSE.md"), "."),
 ]
 azgaar = ROOT / "vendor" / "azgaar"

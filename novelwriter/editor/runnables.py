@@ -32,6 +32,8 @@ from novelwriter import SHARED
 from novelwriter.editor.textblock import T_TextCheckList, formatCheckText, spellCheckText
 from novelwriter.text.counting import standardCounter
 
+import scriptorium.hooks  # SCRIPTORIUM HOOK 3
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -62,6 +64,7 @@ class WordCounterDispatcher(QObject):
         """Dispatch a new count job, unless one is already running."""
         if not self._busy:
             self._busy = True
+            text = scriptorium.hooks.liveCountText(text)  # SCRIPTORIUM HOOK 3
             SHARED.runInThreadPool(BackgroundWordCounter(text, self._countsReady))
 
     @pyqtSlot(int, int, int)

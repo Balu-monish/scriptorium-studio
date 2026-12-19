@@ -49,6 +49,8 @@ from novelwriter.formats.shared import BlockFmt, BlockTyp, T_Block, T_Formats, T
 from novelwriter.text.formats import processComment
 from novelwriter.text.patterns import REGEX_PATTERNS, DialogParser
 
+import scriptorium.hooks  # SCRIPTORIUM HOOK 3
+
 if TYPE_CHECKING:
     import re
 
@@ -670,6 +672,7 @@ class Tokenizer(ABC):
         self._statusFmt = []
         if item := self._project.tree[tHandle]:
             self._text = text or self._project.storage.getDocumentText(tHandle)
+            self._text = scriptorium.hooks.exportText(self._project, self._text)  # SCRIPTORIUM HOOK 3
             self._handle = tHandle
             self._isNovel = item.itemLayout == nwItemLayout.DOCUMENT
 
@@ -704,6 +707,7 @@ class Tokenizer(ABC):
             return
         if self._isNovel:
             self._hFormatter.setHandle(self._handle)
+        studio = scriptorium.hooks.exportRules(self._project, self._isNovel)  # SCRIPTORIUM HOOK 3
 
         # Cache Flags
         isNovel = self._isNovel
@@ -733,6 +737,7 @@ class Tokenizer(ABC):
         tBlocks: list[T_Block] = [B_EMPTY]
         for bLine in text.splitlines():
             aLine = bLine.translate(transMapA)
+            aLine = studio.line(aLine) if studio else aLine  # SCRIPTORIUM HOOK 3
             sLine = aLine.strip().lower()
 
             # Check for blank lines
@@ -913,6 +918,7 @@ class Tokenizer(ABC):
                 tType = BlockTyp.HEAD3
                 sHide = self._hideScene if isPlain else self._hideHScene
                 tFormat = self._fmtScene if isPlain else self._fmtHScene
+                tText, tFormat = studio.scene(tText, tFormat) if studio else (tText, tFormat)  # SCRIPTORIUM HOOK 3
                 sText = ""
                 if not (isNovel and (sHide or nwHeadFmt.TITLE not in tFormat)):
                     tText, _ = self._formatAutoReplace(tText, nHead, True)

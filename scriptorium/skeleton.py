@@ -109,7 +109,7 @@ def buildSkeleton(folder: Path, spec: BookSpec) -> Path:
     project = NWProject()
     status = project.storage.createNewProject(folder)
     if status != ProjectStorageCreate.READY:
-        raise StudioError(f"novelWriter could not create a project in {folder} ({status.name})")
+        raise StudioError(f"Could not create a project in {folder} ({status.name})")
     project.data.setUuid(None)
     project.data.setName(spec.title)
     project.data.setAuthor(spec.author)
@@ -134,7 +134,7 @@ def buildSkeleton(folder: Path, spec: BookSpec) -> Path:
         _ = project.tree.trash
         project.index.rebuild()
         if not project.saveProject():
-            raise StudioError(f"Could not save the novelWriter project in {folder}")
+            raise StudioError(f"Could not save the project in {folder}")
     except StudioError:
         project.storage.closeSession()
         raise

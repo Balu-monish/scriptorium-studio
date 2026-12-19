@@ -8,7 +8,7 @@ from pathlib import Path
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
 from scriptorium.lore import LorePage, fileNameFor
-from scriptorium.names import NameMatcher
+from scriptorium.names import NameMatcher, DIRECTIVE
 from scriptorium.project import Project
 from scriptorium.schema import INVERSE, TYPES
 from scriptorium.yamlio import StudioError
@@ -103,6 +103,7 @@ class LoreIndex:
                     back.append(Relation(key, inverseKind(r.kind), False))
 
         self.matcher = NameMatcher(self.byName)
+        self.matcher.bind(self)
         if self._scanned != self.byName:
             self.rescanAppearances()
 
@@ -155,9 +156,11 @@ class LoreIndex:
                 except (OSError, UnicodeDecodeError):
                     continue
                 for line in text.splitlines():
-                    if line.startswith(("%", "@")):
+                    if line.startswith("%") or DIRECTIVE.match(line):
                         continue
                     for _, _, name in self.matcher.find(line):
+                        if name in self.duplicates:
+                            continue
                         key = self.byName[name]
                         found.setdefault(key, {}).setdefault(str(book["id"]), set()).add(doc.stem)
         self.appearances = {

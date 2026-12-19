@@ -57,14 +57,14 @@ def createBook(project: Project, bookId: str) -> Path:
         raise StudioError(f"{folder} is not empty")
     builder = ProjectBuilder()
     if not builder.buildProject({"name": str(book["title"]), "path": folder, "chapters": 1, "scenes": 1}):
-        raise StudioError(f"novelWriter could not create a project in {folder}")
+        raise StudioError(f"Could not create a project in {folder}")
     return folder
 
 
 def importBook(project: Project, bookId: str, source: Path) -> Path:
     """Copy an existing novelWriter project into a book's (empty) folder."""
     if not isBookProject(source):
-        raise StudioError(f"{source} is not a novelWriter project")
+        raise StudioError(f"{source} is not a valid book project")
     book = project.book(bookId)
     if book is None:
         raise StudioError(f"No book {bookId}")
